@@ -4,12 +4,22 @@ import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
 // Проверяем браузерные функции без настоящей подписки и без отправки в интернет.
+function transpileToDataUrl(source) {
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
+  })
+  return `data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`
+}
+
+// У data: URL нет каталога, поэтому зависимость тоже загружаем по абсолютному URL.
+const fetchApiSource = readFileSync(new URL('../src/api/fetchApi.ts', import.meta.url), 'utf8')
+const fetchApiUrl = transpileToDataUrl(fetchApiSource)
 const source = readFileSync(new URL('../src/api/notifications.ts', import.meta.url), 'utf8')
-const code = ts.transpileModule(source.replaceAll('import.meta.env', 'globalThis.testEnv'), {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-}).outputText
+const notificationsSource = source
+  .replaceAll('import.meta.env', 'globalThis.testEnv')
+  .replace(/(['"])\.\/fetchApi\1/, JSON.stringify(fetchApiUrl))
 globalThis.testEnv = { VITE_API_URL: 'http://test', BASE_URL: '/' }
-const api = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)
+const api = await import(transpileToDataUrl(notificationsSource))
 
 function browser(permission = 'granted') {
   const calls = []
