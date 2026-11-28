@@ -23,7 +23,7 @@ function scrollToSection(id: string) {
   document.getElementById(id)?.scrollIntoView()
 }
 
-function HomePage() {
+function HomePage({ isSignedIn }: { isSignedIn: boolean }) {
   return <div className="landing">
     <header className="site-header"><div className="landing-container header-inner">
       <Link className="brand" to="/" aria-label="Питомец рядом — главная"><Paw/><span>Питомец рядом</span></Link>
@@ -31,7 +31,7 @@ function HomePage() {
         <Link to="/pets">Объявления</Link>
         <a href="#how-it-works" onClick={(event) => { event.preventDefault(); scrollToSection('how-it-works') }}>Как это работает</a>
         <a href="#about" onClick={(event) => { event.preventDefault(); scrollToSection('about') }}>О проекте</a>
-        <Link className="button_2 header-login" to="/login">Войти</Link>
+        <Link className="button_2 header-login" to="/login">{isSignedIn ? 'Аккаунт' : 'Войти'}</Link>
       </nav>
     </div></header>
     <main>
@@ -55,10 +55,10 @@ function HomePage() {
         <div className="decorative-map" aria-hidden="true"><div className="map-roads"/><div className="map-radius"/><span className="decorative-pin"><Paw/></span></div>
       </div></section>
       <section className="faq-section"><div className="landing-container"><h2>Частые вопросы</h2>
-        <details><summary>Нужна ли регистрация?</summary><p>Просматривать объявления можно без регистрации. Для публикации планируется вход в аккаунт. Пользовательская авторизация и подписка на уведомления пока не подключены.</p></details>
+        <details><summary>Нужна ли регистрация?</summary><p>Просматривать объявления можно без регистрации. Можно зарегистрироваться по электронной почте и войти в аккаунт. Публикация из аккаунта пока недоступна.</p></details>
         <details><summary>Как выбирается место для уведомлений?</summary><p>Можно определить местоположение через браузер или выбрать точку на карте вручную. Сохранение подписки на сервере пока не подключено.</p></details>
         <details><summary>Можно ли отключить уведомления?</summary><p>Возможность отказа от подписки будет доступна после подключения уведомлений. Сейчас сайт не оформляет подписку.</p></details>
-        <details><summary>Что делать, когда питомец нашёлся?</summary><p>Нужно завершить поиск в объявлении. Самостоятельное изменение статуса будет доступно после подключения личного аккаунта.</p></details>
+        <details><summary>Что делать, когда питомец нашёлся?</summary><p>Нужно завершить поиск в объявлении. Изменение статуса в своих объявлениях пока недоступно.</p></details>
       </div></section>
       <section className="about-section" id="about"><div className="landing-container"><h2>О проекте</h2><p>Помогаем искать потерянных животных и сообщать о находках.</p><blockquote>Иногда дорога домой начинается с внимательного соседа.</blockquote></div></section>
     </main>

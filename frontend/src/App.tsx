@@ -6,8 +6,11 @@ import PetPage from './pages/PetPage'
 import PublishPage from './pages/PublishPage'
 import AuthPage from './pages/AuthPage'
 import NotificationsPage from './pages/NotificationsPage'
+import { useAuth } from './auth/useAuth'
 
 function App() {
+  const auth = useAuth()
+
   return (
     <HashRouter>
       <Routes>
@@ -22,16 +25,16 @@ function App() {
           element={<PublishPage reportType="found" />}
         />
         <Route path="/pets/:id" element={<PetPage />} />
-        <Route path="/" element={<HomePage />} />
+        <Route path="/" element={<HomePage isSignedIn={Boolean(auth.user)} />} />
         <Route path="/pets" element={<CatalogPage />} />
         <Route
           path="/login"
-          element={<AuthPage key="login" mode="login" />}
+          element={<AuthPage key="login" mode="login" {...auth} />}
         />
 
         <Route
           path="/register"
-          element={<AuthPage key="register" mode="register" />}
+          element={<AuthPage key="register" mode="register" {...auth} />}
         />
       </Routes>
     </HashRouter>
