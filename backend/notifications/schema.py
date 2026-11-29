@@ -21,5 +21,25 @@ CREATE TABLE IF NOT EXISTS push_deliveries (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (pet_id, endpoint, stage)
 );
+
+-- Один получатель получает объявление только один раз, независимо от этапа.
+-- Отдельная таблица сохраняет старую историю этапов без удаления записей.
+CREATE TABLE IF NOT EXISTS push_recipients (
+    pet_id BIGINT NOT NULL,
+    endpoint TEXT NOT NULL REFERENCES push_subscriptions(endpoint) ON DELETE CASCADE,
+    PRIMARY KEY (pet_id, endpoint)
+);
+INSERT INTO push_recipients (pet_id, endpoint)
+SELECT DISTINCT pet_id, endpoint FROM push_deliveries
+ON CONFLICT DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS push_campaigns (
+    pet_id INTEGER PRIMARY KEY REFERENCES lost_pets(id) ON DELETE CASCADE,
+    latitude DOUBLE PRECISION NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+    longitude DOUBLE PRECISION NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+    published_at TIMESTAMPTZ NOT NULL,
+    last_stage INTEGER NOT NULL DEFAULT 0,
+    stopped BOOLEAN NOT NULL DEFAULT FALSE
+);
 """
 

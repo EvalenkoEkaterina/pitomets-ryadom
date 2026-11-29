@@ -12,3 +12,5 @@
 
 Запуск и проверка Web Push: [WEB_PUSH.md](WEB_PUSH.md).
 
+Этапы рассылки и список зависимостей общей ветки: [notifications/STAGES.md](notifications/STAGES.md).
+
