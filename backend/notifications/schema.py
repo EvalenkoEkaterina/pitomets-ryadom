@@ -41,5 +41,8 @@ CREATE TABLE IF NOT EXISTS push_campaigns (
     last_stage INTEGER NOT NULL DEFAULT 0,
     stopped BOOLEAN NOT NULL DEFAULT FALSE
 );
+-- Поле из PR #12. Без результата модерации рассылка запрещена.
+-- Существующие объявления не одобряем автоматически.
+ALTER TABLE lost_pets ADD COLUMN IF NOT EXISTS moderation_status TEXT;
 """
 

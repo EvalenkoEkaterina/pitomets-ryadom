@@ -83,17 +83,15 @@ async def send_announcement(pet_id: int, latitude: float, longitude: float,
     if not frontend_url or not os.getenv("VAPID_CLAIMS_SUB"):
         raise RuntimeError("Set FRONTEND_URL and VAPID_CLAIMS_SUB")
     _private_key()
-    if not await repository.pet_is_active(pet_id):
-        return {"selected": 0, "sent": 0, "skipped": 0, "failed": 0}
+    if not await repository.pet_can_notify(pet_id):
+        return {"selected": 0, "sent": 0, "skipped": 0, "failed": 0, "paused": True}
     recipients = select_nearby(await repository.get_active_subscriptions(), latitude, longitude, radius_m)
     return await send_to_recipients(pet_id, recipients, title, body,
-                                    f"{frontend_url}/#/pets/{pet_id}", stage,
-                                    stop_when_closed=True)
+                                    f"{frontend_url}/#/pets/{pet_id}", stage)
 
 
 async def send_to_recipients(pet_id: int, recipients: list[dict], title: str,
-                             body: str, url: str, stage: int = 1,
-                             stop_when_closed: bool = False) -> dict:
+                             body: str, url: str, stage: int = 1) -> dict:
     report = {"selected": len(recipients), "sent": 0, "skipped": 0, "failed": 0}
     payload = json.dumps({"title": title, "body": body, "url": url})
     claims_sub = os.getenv("VAPID_CLAIMS_SUB")
@@ -101,7 +99,8 @@ async def send_to_recipients(pet_id: int, recipients: list[dict], title: str,
         raise RuntimeError("VAPID_CLAIMS_SUB is not set")
     _private_key()
     for subscription in recipients:
-        if stop_when_closed and not await repository.pet_is_active(pet_id):
+        if not await repository.pet_can_notify(pet_id):
+            report['paused'] = True
             break
         endpoint = subscription["endpoint"]
         if not await repository.reserve_delivery(pet_id, endpoint, stage):
@@ -113,8 +112,9 @@ async def send_to_recipients(pet_id: int, recipients: list[dict], title: str,
                 await repository.finish_delivery(pet_id, endpoint, stage, "cancelled")
                 report["skipped"] += 1
                 continue
-            if stop_when_closed and not await repository.pet_is_active(pet_id):
-                await repository.finish_delivery(pet_id, endpoint, stage, "cancelled")
+            if not await repository.pet_can_notify(pet_id):
+                await repository.release_unsent_delivery(pet_id, endpoint, stage)
+                report['paused'] = True
                 break
             await asyncio.to_thread(_send, subscription, payload, claims_sub)
             await repository.finish_delivery(pet_id, endpoint, stage, "sent")

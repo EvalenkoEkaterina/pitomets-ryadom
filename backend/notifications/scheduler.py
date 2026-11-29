@@ -20,14 +20,18 @@ def current_stage(published_at, now):
     return result
 
 
-async def start_after_publication(pet_id, latitude, longitude, published_at):
+async def start_after_publication(pet_id, latitude, longitude, published_at, connection=None):
     """Бэкендер вызывает после сохранения одобренного объявления, не до модерации."""
     if published_at.tzinfo is None or published_at.utcoffset() is None:
         raise ValueError("published_at должен содержать часовой пояс")
+    if latitude is None and longitude is None:
+        return False
+    if latitude is None or longitude is None:
+        raise ValueError("Нужны обе координаты объявления")
     if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
         raise ValueError("Неверные координаты объявления")
     # Повторный вызов не сбрасывает время и уже выполненные этапы.
-    return await repository.add_campaign(pet_id, latitude, longitude, published_at)
+    return await repository.add_campaign(pet_id, latitude, longitude, published_at, connection)
 
 
 async def run_due_campaigns(now=None):
@@ -45,7 +49,8 @@ async def run_due_campaigns(now=None):
                 'Посмотрите объявление — возможно, вы можете помочь.',
                 radius_m=STAGES[stage - 1][1], stage=stage,
             )
-            await repository.finish_stage(campaign['pet_id'], stage)
+            if not report.get('paused'):
+                await repository.finish_stage(campaign['pet_id'], stage)
             reports.append({"pet_id": campaign['pet_id'], "stage": stage, **report})
         except Exception:
             # Не выводим исключение с потенциальным endpoint/ключом в журнал.
