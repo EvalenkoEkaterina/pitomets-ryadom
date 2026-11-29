@@ -16,6 +16,7 @@ from fastapi.templating import Jinja2Templates
 import database
 from database import FurCreate
 from notifications.router import router as notifications_router
+from notifications.scheduler import run_scheduler
 
 logger = logging.getLogger(__name__) 
 
@@ -93,9 +94,16 @@ async def cleanup_found_pets():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await database.startup()
-    
-    yield
-    await database.shutdown()
+    task = None
+    if os.getenv("PUSH_SCHEDULER_ENABLED") == "1":
+        task = asyncio.create_task(run_scheduler())
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        await database.shutdown()
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
