@@ -25,7 +25,6 @@ export function pushSupported() {
 }
 
 async function getWorker() {
-  // Один общий worker для всего React-приложения. Второй PWA-worker не регистрируем.
   await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`)
   return navigator.serviceWorker.ready
 }
@@ -46,7 +45,6 @@ export async function getNotificationState(): Promise<NotificationState> {
 
 export async function enableNotifications(point: MapPoint) {
   if (!pushSupported()) throw new Error('Web Push недоступен. Нужен поддерживаемый браузер и HTTPS.')
-  // Этот вызов должен быть первым после нажатия кнопки (в том числе для Safari).
   const permission = await Notification.requestPermission()
   if (permission === 'denied') throw new Error('Уведомления запрещены. Разрешите их в настройках сайта браузера.')
   if (permission !== 'granted') throw new Error('Разрешение не получено. Можно попробовать ещё раз.')
@@ -58,7 +56,6 @@ export async function enableNotifications(point: MapPoint) {
       userVisibleOnly: true, applicationServerKey: applicationKey(publicKey),
     })
   }
-  // При ошибке сервера не показываем успешное включение.
   await request('subscriptions', 'POST', { ...subscription.toJSON(), ...point })
 }
 
@@ -71,7 +68,6 @@ export async function saveNotificationPoint(point: MapPoint) {
 export async function disableNotifications() {
   const subscription = await (await getWorker()).pushManager.getSubscription()
   if (!subscription) return
-  // Сначала отключаем доставку на сервере. При ошибке можно безопасно повторить.
   await request('subscriptions', 'DELETE', { endpoint: subscription.endpoint })
   await subscription.unsubscribe()
 }
