@@ -507,7 +507,6 @@ img { max-width: 100%; }
 .map-controls button { min-width: 44px; min-height: 44px; }
 .coordinate-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
-/* Landing page — real sections, text, SVG icons and links. */
 .landing { background: #faf7f1; color: #252e27; }
 .landing-container { width: min(1180px, calc(100% - 80px)); margin-inline: auto; }
 .site-header { background: #e5eeea; }

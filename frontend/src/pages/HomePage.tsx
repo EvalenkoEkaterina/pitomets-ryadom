@@ -55,7 +55,7 @@ function HomePage({ isSignedIn }: { isSignedIn: boolean }) {
         <div className="decorative-map" aria-hidden="true"><div className="map-roads"/><div className="map-radius"/><span className="decorative-pin"><Paw/></span></div>
       </div></section>
       <section className="faq-section"><div className="landing-container"><h2>Частые вопросы</h2>
-        <details><summary>Нужна ли регистрация?</summary><p>Просматривать объявления можно без регистрации. Можно зарегистрироваться по электронной почте и войти в аккаунт. Публикация из аккаунта пока недоступна.</p></details>
+        <details><summary>Нужна ли регистрация?</summary><p>Просматривать объявления можно без регистрации. Можно зарегистрироваться по электронной почте и войти в аккаунт. Для отправки объявления нужно войти в аккаунт.</p></details>
         <details><summary>Как выбирается место для уведомлений?</summary><p>Можно определить местоположение через браузер или выбрать точку на карте вручную. Сохранение подписки на сервере пока не подключено.</p></details>
         <details><summary>Можно ли отключить уведомления?</summary><p>Возможность отказа от подписки будет доступна после подключения уведомлений. Сейчас сайт не оформляет подписку.</p></details>
         <details><summary>Что делать, когда питомец нашёлся?</summary><p>Нужно завершить поиск в объявлении. Изменение статуса в своих объявлениях пока недоступно.</p></details>

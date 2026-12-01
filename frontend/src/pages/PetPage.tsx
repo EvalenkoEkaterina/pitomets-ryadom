@@ -110,6 +110,11 @@ function PetContent() {
   }
 
   const name = pet.name || 'Кличка неизвестна'
+  const email = pet.contact_email?.trim()
+  const contact = pet.contact_phone?.trim() || ''
+  const telegram = /^(?:@|https:\/\/t\.me\/)([a-z][a-z0-9_]{4,31})$/i.exec(contact)
+  const phone = contact.replace(/[\s()-]/g, '')
+  const phoneHref = /^\+?[1-9]\d{9,14}$/.test(phone) ? 'tel:' + phone : null
 
   return (
     <main className="catalog-page">
@@ -144,13 +149,16 @@ function PetContent() {
           </p>
 
           <h2>Связаться</h2>
-          {pet.contact_email ? (
-            <a href={`mailto:${pet.contact_email}`}>
-              {pet.contact_email}
-            </a>
-          ) : (
-            <p>Контакт не указан.</p>
+          {email && (
+            <p><a href={`mailto:${email}`}>{email}</a></p>
           )}
+          {phoneHref && (
+            <p><strong>Телефон:</strong> <a href={phoneHref}>{contact}</a></p>
+          )}
+          {telegram && (
+            <p><strong>Telegram:</strong> <a href={`https://t.me/${telegram[1]}`}>@{telegram[1]}</a></p>
+          )}
+          {!email && !phoneHref && !telegram && <p>Контакт не указан.</p>}
         </div>
       </article>
     </main>
