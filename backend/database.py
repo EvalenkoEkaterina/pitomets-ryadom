@@ -3,44 +3,59 @@ import os
 
 import asyncpg
 from dotenv import load_dotenv
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 logger = logging.getLogger(__name__)
-load_dotenv()  # переменные
+load_dotenv()
 pool = None
 DATABASE_URL = os.getenv("DATABASE_URL")
 
 
 async def startup():
     """
-    Открытие пулла -> подготовка к работе с базой
+    Открытие пула -> подготовка к работе с базой
     """
     global pool
+    if not DATABASE_URL:
+        logger.critical("КРИТИЧЕСКАЯ ОШИБКА: DATABASE_URL не задан!")
+        raise SystemExit(1)
 
     pool = await asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=5)
-    async with pool.acquire() as conn:
-        await conn.execute("""
-    CREATE TABLE IF NOT EXISTS lost_pets (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(100),
-    species VARCHAR(50) NOT NULL,
-    street VARCHAR(100) NOT NULL,
-    photo_url VARCHAR(255),
-    status VARCHAR(20) DEFAULT 'active'
-    );""")
 
 
 async def shutdown():
-    """
-    Закрытие пулла, препятствие для утечки данных
-    """
     if pool is not None:
         await pool.close()
     else:
         logger.error("ОШИБКА: Пул соединений не был инициализирован при выключении.")
 
 
-class FurCreate(BaseModel):
-    name: str | None = None
-    species: str
-    street: str
+class UserAuth(BaseModel):
+    email: str = Field(min_length=4, max_length=100)
+    password: str = Field(min_length=4, max_length=100)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, v: str) -> str:
+        return v.strip().lower()
+
+
+class FurUpdate(BaseModel):
+    name: str | None = Field(default=None, max_length=100)
+    species: str | None = Field(default=None, min_length=2, max_length=50)
+    breed: str | None = Field(default=None, max_length=100)
+    street: str | None = Field(default=None, min_length=2, max_length=100)
+    latitude: float | None = None
+    longitude: float | None = None
+    comment: str | None = Field(default=None, min_length=1, max_length=2000)
+    contact_email: str | None = Field(default=None, min_length=3, max_length=100)
+    contact_phone: str | None = Field(default=None, min_length=3, max_length=100)
+
+    @field_validator("species")
+    @classmethod
+    def normalize_species(cls, v: str | None) -> str | None:
+        return v.strip().lower() if v else None
+
+
+class ReportCreate(BaseModel):
+    reason: str = Field(min_length=2, max_length=50)

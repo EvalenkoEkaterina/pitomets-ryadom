@@ -1,79 +1,127 @@
+import asyncio
+import hashlib
+import hmac
 import logging
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
+import asyncpg
 import jwt
-from fastapi import Cookie, Depends, FastAPI, Form, HTTPException, Request, status
+from fastapi import (
+    Cookie,
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
 from fastapi.exceptions import HTTPException as FastAPIHTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from supabase import Client, create_client
 
 import database
-from database import FurCreate
+from database import FurUpdate, ReportCreate, UserAuth
 
 logger = logging.getLogger(__name__)
 
+# --- НАСТРОЙКИ SUPABASE STORAGE ---
+
+SUPABASE_URL = os.getenv("SUPABASE_URL")
+SUPABASE_KEY = os.getenv("SUPABASE_KEY")
+BUCKET_NAME = "pets"
+MAX_PHOTO_SIZE = 5 * 1024 * 1024  # 5 МБ
+
+supabase: Client | None = None
+if SUPABASE_URL and SUPABASE_KEY:
+    supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+else:
+    logger.warning("ВНИМАНИЕ: SUPABASE_URL или SUPABASE_KEY не заданы. Загрузка фото не активна.")
+
 # --- НАСТРОЙКИ БЕЗОПАСНОСТИ ---
 SECRET_KEY = os.getenv("SECRET_KEY")
-ADMIN_USERNAME = os.getenv("ADMIN_USERNAME")
-ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")
+USERS = {}
 
-MANAGER_USERNAME = os.getenv("MANAGER_USERNAME")
-MANAGER_PASSWORD = os.getenv("MANAGER_PASSWORD")
+admin_user = os.getenv("ADMIN_USERNAME")
+admin_pass = os.getenv("ADMIN_PASSWORD")
+if admin_user and admin_pass:
+    USERS[admin_user] = admin_pass
 
-MANAGER_USERNAME1 = os.getenv("MANAGER_USERNAME1")
-MANAGER_PASSWORD1 = os.getenv("MANAGER_PASSWORD1")
+for key in os.environ:
+    if key.startswith("MANAGER_USERNAME"):
+        suffix = key.replace("MANAGER_USERNAME", "")
+        password_key = f"MANAGER_PASSWORD{suffix}"
 
-MANAGER_USERNAME2 = os.getenv("MANAGER_USERNAME2")
-MANAGER_PASSWORD2 = os.getenv("MANAGER_PASSWORD2")
+        username = os.getenv(key)
+        password = os.getenv(password_key)
 
-MANAGER_USERNAME3 = os.getenv("MANAGER_USERNAME3")
-MANAGER_PASSWORD3 = os.getenv("MANAGER_PASSWORD3")
+        if username and password:
+            USERS[username] = password
 
-if not all(
-    [SECRET_KEY, ADMIN_USERNAME, ADMIN_PASSWORD, MANAGER_USERNAME, MANAGER_PASSWORD]
-):
-    logger.critical("КРИТИЧЕСКАЯ ОШИБКА: Не заданы основные переменные окружения!")
+if not SECRET_KEY or not USERS:
+    logger.critical("КРИТИЧЕСКАЯ ОШИБКА: Не заданы SECRET_KEY или список пользователей!")
     raise SystemExit(1)
-
-# Словарь админов
-USERS = {
-    ADMIN_USERNAME: ADMIN_PASSWORD,
-    MANAGER_USERNAME: MANAGER_PASSWORD,
-    MANAGER_USERNAME1: MANAGER_PASSWORD1,
-    MANAGER_USERNAME2: MANAGER_PASSWORD2,
-    MANAGER_USERNAME3: MANAGER_PASSWORD3,
-}
-USERS = {k: v for k, v in USERS.items() if k and v}
 
 ALGORITHM = "HS256"
 templates = Jinja2Templates(directory="templates")
 
+CORS_ORIGINS = [
+    o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()
+] or ["http://localhost:8000"]
+
+
+# --- ФУНКЦИИ ПАРОЛЕЙ И УДАЛЕНИЯ ФОТО ---
+def hash_password(password: str) -> str:
+    salt = os.urandom(16)
+    pwd_hash = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 100_000)
+    return f"{salt.hex()}:{pwd_hash.hex()}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    try:
+        salt_hex, hash_hex = stored_hash.split(":")
+        salt = bytes.fromhex(salt_hex)
+        pwd_hash = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 100_000)
+        return hmac.compare_digest(pwd_hash.hex(), hash_hex)
+    except Exception:
+        return False
+
+
+async def delete_photo_from_storage(photo_url: str | None):
+    """Неблокирующее удаление фото из Storage (сетевой вызов в отдельном потоке)."""
+    if not photo_url or not supabase:
+        return
+    try:
+        file_name = photo_url.split("/")[-1].split("?")[0]
+        await asyncio.to_thread(
+            lambda: supabase.storage.from_(BUCKET_NAME).remove([file_name])
+        )
+    except Exception as e:
+        logger.error(f"Не удалось удалить фото {photo_url} из Storage: {e}")
+
 
 # --- ФУНКЦИИ JWT ---
-def create_access_token(username: str):
-    """
-    Создание JWT-токена
-    """
-    expire = datetime.now(timezone.utc) + timedelta(hours=2)
+def create_access_token(username: str, hours: int = 2):
+    expire = datetime.now(timezone.utc) + timedelta(hours=hours)
     to_encode = {"sub": username, "exp": expire}
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
-def verify_admin_token(access_token: str | None = Cookie(default=None)):
-    """
-    Проверка JWT-токена (пускает всех, кто есть в словаре USERS)
-    """
+def verify_admin_token(access_token: str | None = Cookie(default=None, alias="access_token")):
     if not access_token:
         raise HTTPException(status_code=401, detail="Вы не авторизованы")
     try:
         payload = jwt.decode(access_token, SECRET_KEY, algorithms=[ALGORITHM])
-        username: str = payload.get("sub")
-
-        if username not in USERS:
+        username: str | None = payload.get("sub")
+        if not username or username not in USERS:
             raise HTTPException(status_code=401, detail="Неверный пользователь")
         return username
     except jwt.ExpiredSignatureError:
@@ -82,13 +130,73 @@ def verify_admin_token(access_token: str | None = Cookie(default=None)):
         raise HTTPException(status_code=401, detail="Неверный токен")
 
 
+async def get_current_user(authorization: str | None = Header(default=None)) -> dict:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Требуется авторизация")
+    token = authorization.split(" ", 1)[1]
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        sub = str(payload.get("sub"))
+        if not sub.startswith("user:"):
+            raise HTTPException(status_code=401, detail="Неверный тип токена")
+        user_id = int(sub.split(":")[1])
+        async with database.pool.acquire() as conn:
+            user = await conn.fetchrow("SELECT id, email FROM fur_users WHERE id = $1;", user_id)
+        if not user:
+            raise HTTPException(status_code=401, detail="Пользователь не найден")
+        return dict(user)
+    except HTTPException:
+        raise
+    except (jwt.PyJWTError, ValueError):
+        raise HTTPException(status_code=401, detail="Неверный или истекший токен")
+
+
+async def get_optional_user(authorization: str | None = Header(default=None)) -> dict | None:
+    if not authorization or not authorization.startswith("Bearer "):
+        return None
+    try:
+        return await get_current_user(authorization)
+    except HTTPException:
+        return None
+
+
+async def cleanup_found_pets():
+    """
+    автоудаление животных (3 дня)
+    проверка каждый час
+    """
+    while True:
+        try:
+            async with database.pool.acquire() as conn:
+                deleted_rows = await conn.fetch("""
+                    DELETE FROM lost_pets
+                    WHERE status = 'found'
+                      AND found_at < NOW() - INTERVAL '3 days'
+                    RETURNING photo_url;
+                """)
+                if deleted_rows:
+                    for row in deleted_rows:
+                        await delete_photo_from_storage(row["photo_url"])
+                    logger.info(f"Автоочистка БД: удалены старые записи ({len(deleted_rows)})")
+        except asyncpg.PostgresError as e:
+            logger.error(f"Ошибка БД при автоудалении животных: {e}")
+
+        await asyncio.sleep(3600)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """
-    Включается при запуске
-    """
     await database.startup()
-    yield  # сервер начал принятие запросов
+    async with database.pool.acquire() as conn:
+        await conn.execute("ALTER TABLE lost_pets ADD COLUMN IF NOT EXISTS contact_phone TEXT;")
+        await conn.execute("ALTER TABLE lost_pets ALTER COLUMN contact_email DROP NOT NULL;")
+    cleanup_task = asyncio.create_task(cleanup_found_pets())
+    yield
+    cleanup_task.cancel()
+    try:
+        await cleanup_task
+    except asyncio.CancelledError:
+        pass
     await database.shutdown()
 
 
@@ -97,13 +205,9 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
 
 @app.exception_handler(FastAPIHTTPException)
 async def custom_http_exception_handler(request: Request, exc: FastAPIHTTPException):
-    # Редирект на логин при 401 ошибке в браузере
     if exc.status_code == 401 and "text/html" in request.headers.get("accept", ""):
         return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
-    return JSONResponse(
-        status_code=exc.status_code,
-        content={"detail": exc.detail},
-    )
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
 
 # --- ЗАЩИТА ДОКУМЕНТАЦИИ ---
@@ -119,72 +223,370 @@ async def custom_swagger_ui_html(admin: str = Depends(verify_admin_token)):
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
+# --- АВТОРИЗАЦИЯ ПОЛЬЗОВАТЕЛЕЙ ---
+@app.post("/api/auth/register", status_code=201)
+async def register_user(data: UserAuth):
+    async with database.pool.acquire() as conn:
+        existing = await conn.fetchrow("SELECT id FROM fur_users WHERE email = $1;", data.email)
+        if existing:
+            raise HTTPException(status_code=400, detail="Данный email уже занят")
+
+        pwd_hash = hash_password(data.password)
+        try:
+            new_user = await conn.fetchrow(
+                "INSERT INTO fur_users (email, password_hash) VALUES ($1, $2) RETURNING id, email;",
+                data.email,
+                pwd_hash,
+            )
+        except asyncpg.UniqueViolationError:
+            raise HTTPException(status_code=400, detail="Данный email уже занят")
+
+    token = create_access_token(f"user:{new_user['id']}", hours=72)
+    return {"access_token": token, "token_type": "bearer", "user": dict(new_user)}
+
+
+@app.post("/api/auth/login")
+async def login_user(data: UserAuth):
+    async with database.pool.acquire() as conn:
+        user = await conn.fetchrow(
+            "SELECT id, email, password_hash FROM fur_users WHERE email = $1;",
+            data.email,
+        )
+    if not user or not verify_password(data.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Неверный email или пароль")
+
+    token = create_access_token(f"user:{user['id']}", hours=72)
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": {"id": user["id"], "email": user["email"]},
+    }
+
+
+@app.get("/api/auth/me")
+async def get_me(current_user: dict = Depends(get_current_user)):
+    return current_user
+
+
+@app.post("/api/auth/logout")
+async def logout_user():
+    return {"message": "Выход выполнен"}
+
+
 # --- API ЭНДПОИНТЫ ---
 @app.get("/api/pets")
-async def get_all_pets():
+async def get_all_pets(
+    species: str | None = None,
+    report_type: str | None = None,
+    pet_status: str = Query(default="active", alias="status"),
+    moderation_status: str = "approved",
+):
+    """
+    Выдача только активных и одобренных животных (вид, тип)
+    """
+    query = "SELECT * FROM lost_pets WHERE 1=1"
+    params = []
+
+    if pet_status != "all":
+        params.append(pet_status.strip().lower())
+        query += f" AND status = ${len(params)}"
+    if moderation_status != "all":
+        params.append(moderation_status.strip().lower())
+        query += f" AND moderation_status = ${len(params)}"
+    if species:
+        params.append(species.strip().lower())
+        query += f" AND LOWER(species) = ${len(params)}"
+    if report_type:
+        params.append(report_type.strip().lower())
+        query += f" AND report_type = ${len(params)}"
+    query += " ORDER BY id DESC"
+
     async with database.pool.acquire() as conn:
-        to_get = await conn.fetch("SELECT * FROM lost_pets;")
+        to_get = await conn.fetch(query, *params)
     return [dict(row) for row in to_get]
+
+
+@app.get("/api/my-pets")
+async def get_my_pets(current_user: dict = Depends(get_current_user)):
+    """
+    Выдача всех объявлений текущего пользователя
+    """
+    async with database.pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT * FROM lost_pets WHERE user_id = $1 ORDER BY id DESC;",
+            current_user["id"],
+        )
+    return [dict(row) for row in rows]
+
+
+@app.get("/api/species")
+async def get_active_species():
+    """
+    Выдача списка видов активных животных в данный момент
+    """
+    async with database.pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT DISTINCT LOWER(species) AS species
+            FROM lost_pets
+            WHERE status = 'active' AND moderation_status = 'approved'
+            ORDER BY species;
+            """
+        )
+    return [row["species"] for row in rows]
 
 
 @app.get("/api/pets/{fur_id}")
 async def get_one_pet(fur_id: int):
-    """
-    Получение одного питомца по ID
-    """
     async with database.pool.acquire() as conn:
         pet = await conn.fetchrow("SELECT * FROM lost_pets WHERE id = $1;", fur_id)
-
     if pet is None:
         raise HTTPException(status_code=404, detail="Питомец не найден")
-
     return dict(pet)
 
 
-@app.post("/api/pets")
-async def create_fur(fur: FurCreate):
+@app.post("/api/pets", status_code=201)
+async def create_fur(
+    name: str | None = Form(default=None, max_length=100),
+    species: str = Form(..., min_length=2, max_length=50),
+    breed: str | None = Form(default=None, max_length=100),
+    street: str = Form(..., min_length=2, max_length=100),
+    latitude: float | None = Form(default=None),
+    longitude: float | None = Form(default=None),
+    report_type: str = Form(default="lost", pattern="^(lost|found)$"),
+    comment: str = Form(..., min_length=1, max_length=2000),
+    contact_email: str | None = Form(default=None, max_length=100),
+    contact_phone: str | None = Form(default=None, max_length=100),
+    photo: UploadFile | None = File(default=None),
+    current_user: dict | None = Depends(get_optional_user),
+):
+    clean_email = contact_email.strip() if contact_email and contact_email.strip() else None
+    clean_phone = contact_phone.strip() if contact_phone and contact_phone.strip() else None
+
+    if not clean_email and not clean_phone:
+        raise HTTPException(
+            status_code=422,
+            detail="Укажите хотя бы один способ связи: contact_email или contact_phone (телефон / Telegram)",
+        )
+
+    clean_species = species.strip().lower()
+    name_val = name.strip() if name and name.strip() else None
+    breed_val = breed.strip() if breed and breed.strip() else None
+    user_id = current_user["id"] if current_user else None
+    has_photo = bool(photo and photo.filename)
+
+    if has_photo:
+        if not photo.content_type or not photo.content_type.startswith("image/"):
+            raise HTTPException(status_code=400, detail="Можно загружать только изображения")
+        if not supabase:
+            raise HTTPException(status_code=500, detail="Хранилище фото не настроено на сервере")
+
+    file_bytes: bytes | None = None
+    if has_photo:
+        file_bytes = await photo.read()
+        if len(file_bytes) > MAX_PHOTO_SIZE:
+            raise HTTPException(status_code=413, detail="Фото не должно превышать 5 МБ")
+
+    initial_mod_status = "pending" if has_photo else "approved"
+
     async with database.pool.acquire() as conn:
-        inf = """INSERT INTO lost_pets (name, species, street)
-        VALUES ($1, $2, $3)
-        RETURNING *;"""
-        new_pet = await conn.fetchrow(inf, fur.name, fur.species, fur.street)
+        new_pet = await conn.fetchrow(
+            """
+            INSERT INTO lost_pets (
+                user_id, name, species, breed, street, latitude, longitude,
+                report_type, comment, contact_email, contact_phone, moderation_status
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            RETURNING *;
+            """,
+            user_id,
+            name_val,
+            clean_species,
+            breed_val,
+            street.strip(),
+            latitude,
+            longitude,
+            report_type,
+            comment.strip(),
+            clean_email,
+            clean_phone,
+            initial_mod_status,
+        )
+        pet_id = new_pet["id"]
+
+    if has_photo:
+        file_ext = photo.filename.rsplit(".", 1)[-1].lower() if "." in photo.filename else "jpg"
+        file_name = f"pet_{pet_id}.{file_ext}"
+        try:
+            await asyncio.to_thread(
+                lambda: supabase.storage.from_(BUCKET_NAME).upload(
+                    path=file_name,
+                    file=file_bytes,
+                    file_options={"content-type": photo.content_type, "upsert": "true"},
+                )
+            )
+            public_url = supabase.storage.from_(BUCKET_NAME).get_public_url(file_name)
+            async with database.pool.acquire() as conn:
+                new_pet = await conn.fetchrow(
+                    "UPDATE lost_pets SET photo_url = $1 WHERE id = $2 RETURNING *;",
+                    public_url,
+                    pet_id,
+                )
+        except Exception as e:
+            logger.error(f"Не удалось загрузить фото для pet_id={pet_id}: {e}")
+            try:
+                async with database.pool.acquire() as conn:
+                    await conn.execute("DELETE FROM lost_pets WHERE id = $1;", pet_id)
+            except asyncpg.PostgresError as db_err:
+                logger.error(f"Не удалось откатить запись pet_id={pet_id}: {db_err}")
+            raise HTTPException(status_code=500, detail="Не удалось сохранить фото, попробуйте позже")
+
     return {"message": "Заявка добавлена", "data": dict(new_pet)}
+
+
+@app.patch("/api/pets/{fur_id}")
+async def update_fur(
+    fur_id: int,
+    data: FurUpdate,
+    current_user: dict = Depends(get_current_user),
+):
+    async with database.pool.acquire() as conn:
+        pet = await conn.fetchrow("SELECT * FROM lost_pets WHERE id = $1;", fur_id)
+        if not pet:
+            raise HTTPException(status_code=404, detail="Питомец не найден")
+        if pet["user_id"] != current_user["id"]:
+            raise HTTPException(status_code=403, detail="Вы можете редактировать только свои объявления")
+
+        updated_pet = await conn.fetchrow(
+            """
+            UPDATE lost_pets SET
+                name = COALESCE($1, name),
+                species = COALESCE($2, species),
+                breed = COALESCE($3, breed),
+                street = COALESCE($4, street),
+                latitude = COALESCE($5, latitude),
+                longitude = COALESCE($6, longitude),
+                comment = COALESCE($7, comment),
+                contact_email = COALESCE($8, contact_email),
+                contact_phone = COALESCE($9, contact_phone)
+            WHERE id = $10
+            RETURNING *;
+            """,
+            data.name,
+            data.species,
+            data.breed,
+            data.street,
+            data.latitude,
+            data.longitude,
+            data.comment,
+            data.contact_email,
+            data.contact_phone,
+            fur_id,
+        )
+    return {"message": "Объявление обновлено", "data": dict(updated_pet)}
 
 
 @app.delete("/api/pets/{fur_id}")
 async def dell_fur(fur_id: int, admin: str = Depends(verify_admin_token)):
     async with database.pool.acquire() as conn:
-        inf = "DELETE FROM lost_pets WHERE id = $1;"
-        status_fur = await conn.execute(inf, fur_id)
-    if status_fur == "DELETE 0":
+        deleted_pet = await conn.fetchrow("DELETE FROM lost_pets WHERE id = $1 RETURNING photo_url;", fur_id)
+    if deleted_pet is None:
         raise HTTPException(status_code=404, detail="Питомец с таким ID не найден")
-    return {"message": f"Животное с id={fur_id} удалено"}
+    await delete_photo_from_storage(deleted_pet["photo_url"])
+    return {"message": f"Животное с id={fur_id} и его фото удалены"}
 
 
 @app.patch("/api/pets/{fur_id}/found")
-async def mark_as_found(fur_id: int, admin: str = Depends(verify_admin_token)):
+async def mark_as_found(
+    fur_id: int,
+    current_user: dict | None = Depends(get_optional_user),
+    access_token: str | None = Cookie(default=None),
+):
+    """
+    Обновление статуса животного на 'found' и фиксация времени находки (автор или админ).
+    """
+    is_admin = False
+    if access_token:
+        try:
+            verify_admin_token(access_token)
+            is_admin = True
+        except HTTPException:
+            pass
+
     async with database.pool.acquire() as conn:
-        inf = """UPDATE lost_pets
-            set status = 'found'
-            WHERE id = $1
-            RETURNING *;
-        """
-        updated_pet = await conn.fetchrow(inf, fur_id)
+        pet = await conn.fetchrow("SELECT * FROM lost_pets WHERE id = $1;", fur_id)
+        if not pet:
+            raise HTTPException(status_code=404, detail="Животное с таким ID не найдено")
+
+        if not is_admin:
+            if not current_user or pet["user_id"] != current_user["id"]:
+                raise HTTPException(status_code=403, detail="Закрыть поиск может только автор или администратор")
+
+        updated_pet = await conn.fetchrow(
+            "UPDATE lost_pets SET status = 'found', found_at = NOW() WHERE id = $1 AND status = 'active' RETURNING *;",
+            fur_id,
+        )
 
     if updated_pet is None:
-        raise HTTPException(status_code=404, detail="Питомец с таким ID не найден")
+        raise HTTPException(status_code=409, detail="Животное уже помечено как найденное")
+    return {"message": "Статус животного обновлён на found", "data": dict(updated_pet)}
 
-    return {
-        "message": "Статус питомца обновлён на found",
-        "data": dict(updated_pet),
-    }
+
+@app.post("/api/pets/{fur_id}/report")
+async def report_pet(fur_id: int, report: ReportCreate, request: Request):
+    forwarded_for = request.headers.get("x-forwarded-for")
+    if forwarded_for:
+        client_ip = forwarded_for.split(",")[0].strip()
+    elif request.client:
+        client_ip = request.client.host
+    else:
+        client_ip = "unknown"
+
+    async with database.pool.acquire() as conn:
+        async with conn.transaction():
+            pet = await conn.fetchrow("SELECT id FROM lost_pets WHERE id = $1;", fur_id)
+            if not pet:
+                raise HTTPException(status_code=404, detail="Объявление не найдено")
+
+            already_reported = await conn.fetchval(
+                "SELECT 1 FROM pet_reports WHERE pet_id = $1 AND reporter_ip = $2;",
+                fur_id,
+                client_ip,
+            )
+            if already_reported:
+                raise HTTPException(status_code=409, detail="Вы уже отправляли жалобу на это объявление")
+
+            await conn.execute(
+                "INSERT INTO pet_reports (pet_id, reason, reporter_ip) VALUES ($1, $2, $3);",
+                fur_id,
+                report.reason.strip(),
+                client_ip,
+            )
+
+            count = await conn.fetchval(
+                "SELECT COUNT(DISTINCT reporter_ip) FROM pet_reports WHERE pet_id = $1;",
+                fur_id,
+            )
+
+            if count >= 3:
+                await conn.execute(
+                    """
+                    UPDATE lost_pets
+                    SET moderation_status = 'pending',
+                        moderation_reason = 'Скрыто по жалобам пользователей'
+                    WHERE id = $1;
+                    """,
+                    fur_id,
+                )
+
+    return {"message": "Жалоба принята", "reports_count": count}
 
 
 # --- ЭНДПОИНТЫ АВТОРИЗАЦИИ ---
@@ -195,26 +597,19 @@ async def login_page(request: Request):
 
 @app.post("/login")
 async def login(request: Request, username: str = Form(...), password: str = Form(...)):
-
-    if USERS.get(username) == password:
-        token = create_access_token(username)
+    stored_password = USERS.get(username)
+    if stored_password and hmac.compare_digest(stored_password, password):
+        token = create_access_token(username, hours=2)
         response = RedirectResponse(url="/admin", status_code=303)
-
-        # БЕЗОПАСНАЯ КУКА
         response.set_cookie(
-            key="access_token",
-            value=token,
-            httponly=True,
-            secure=True,  # Работает только по HTTPS (Render)
-            samesite="lax",
-            max_age=2 * 60 * 60,
+            key="access_token", value=token, httponly=True, secure=True, samesite="lax", max_age=7200
         )
         return response
     else:
         return templates.TemplateResponse(
-            request=request,
-            name="login.html",
+            request=request, name="login.html",
             context={"error": "Неверный логин или пароль"},
+            status_code=401,
         )
 
 
@@ -230,7 +625,6 @@ async def logout():
 async def admin_panel(request: Request, admin: str = Depends(verify_admin_token)):
     async with database.pool.acquire() as conn:
         inf = await conn.fetch("SELECT * FROM lost_pets ORDER BY id DESC;")
-
     return templates.TemplateResponse(
         request=request, name="admin.html", context={"pets": [dict(row) for row in inf]}
     )
@@ -239,7 +633,9 @@ async def admin_panel(request: Request, admin: str = Depends(verify_admin_token)
 @app.post("/admin/delete/{fur_id}")
 async def admin_delete_pet(fur_id: int, admin: str = Depends(verify_admin_token)):
     async with database.pool.acquire() as conn:
-        await conn.execute("DELETE FROM lost_pets WHERE id = $1;", fur_id)
+        deleted_pet = await conn.fetchrow("DELETE FROM lost_pets WHERE id = $1 RETURNING photo_url;", fur_id)
+    if deleted_pet:
+        await delete_photo_from_storage(deleted_pet["photo_url"])
     return RedirectResponse(url="/admin", status_code=303)
 
 
@@ -247,6 +643,27 @@ async def admin_delete_pet(fur_id: int, admin: str = Depends(verify_admin_token)
 async def admin_found_pet(fur_id: int, admin: str = Depends(verify_admin_token)):
     async with database.pool.acquire() as conn:
         await conn.execute(
-            "UPDATE lost_pets SET status = 'found' WHERE id = $1;", fur_id
+            "UPDATE lost_pets SET status = 'found', found_at = NOW() WHERE id = $1 AND status = 'active';",
+            fur_id,
+        )
+    return RedirectResponse(url="/admin", status_code=303)
+
+
+@app.post("/admin/approve/{fur_id}")
+async def admin_approve_pet(fur_id: int, admin: str = Depends(verify_admin_token)):
+    async with database.pool.acquire() as conn:
+        await conn.execute(
+            "UPDATE lost_pets SET moderation_status = 'approved', moderation_reason = NULL WHERE id = $1;",
+            fur_id,
+        )
+    return RedirectResponse(url="/admin", status_code=303)
+
+
+@app.post("/admin/reject/{fur_id}")
+async def admin_reject_pet(fur_id: int, admin: str = Depends(verify_admin_token)):
+    async with database.pool.acquire() as conn:
+        await conn.execute(
+            "UPDATE lost_pets SET moderation_status = 'rejected', moderation_reason = 'Отклонено администратором' WHERE id = $1;",
+            fur_id,
         )
     return RedirectResponse(url="/admin", status_code=303)
