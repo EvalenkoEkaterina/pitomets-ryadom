@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Админка «Питомец рядом»</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background: #f4f6f9;
+            margin: 0;
+            padding: 20px;
+            color: #222;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            background: #fff;
+            padding: 15px 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+        }
+
+        .header h1 {
+            margin: 0;
+            font-size: 20px;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-link {
+            color: #fff;
+            text-decoration: none;
+            padding: 8px 14px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 500;
+            border: none;
+            cursor: pointer;
+        }
+
+        .swagger-btn {
+            background: #1976d2;
+        }
+
+        .btn-process {
+            background: #8e24aa;
+        }
+
+        .logout-btn {
+            background: #e53935;
+        }
+
+        .table-wrap {
+            overflow-x: auto;
+            background: #fff;
+            border-radius: 10px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+
+        th,
+        td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+            vertical-align: top;
+        }
+
+        th {
+            background: #fafafa;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .pet-img {
+            width: 80px;
+            height: 80px;
+            object-fit: cover;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .badge-approved {
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+
+        .badge-pending {
+            background: #fff8e1;
+            color: #f57f17;
+        }
+
+        .badge-rejected {
+            background: #ffebee;
+            color: #c62828;
+        }
+
+        .badge-active {
+            background: #e3f2fd;
+            color: #1565c0;
+        }
+
+        .badge-found {
+            background: #eceff1;
+            color: #455a64;
+        }
+
+        .llm-box {
+            background: #f3e5f5;
+            color: #6a1b9a;
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 12px;
+            margin-top: 4px;
+            display: inline-block;
+        }
+
+        .actions {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            min-width: 155px;
+        }
+
+        button {
+            cursor: pointer;
+            border: none;
+            padding: 6px 10px;
+            border-radius: 6px;
+            font-size: 13px;
+            color: #fff;
+            width: 100%;
+        }
+
+        .btn-approve {
+            background: #2e7d32;
+        }
+
+        .btn-reject {
+            background: #ef6c00;
+        }
+
+        .btn-found {
+            background: #1976d2;
+        }
+
+        .btn-edit {
+            background: #546e7a;
+        }
+
+        .btn-delete {
+            background: #c62828;
+        }
+
+        .reject-form {
+            display: flex;
+            gap: 4px;
+        }
+
+        .reject-input {
+            width: 100%;
+            padding: 5px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            font-size: 12px;
+        }
+
+        .comment-cell {
+            max-width: 260px;
+            word-break: break-word;
+        }
+
+        .empty-msg {
+            padding: 30px;
+            text-align: center;
+            color: #666;
+        }
+
+        /* Стили для модального окна */
+        dialog {
+            border: none;
+            border-radius: 12px;
+            padding: 24px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            width: 100%;
+            max-width: 450px;
+        }
+
+        dialog::backdrop {
+            background: rgba(0, 0, 0, 0.5);
+        }
+
+        dialog h2 {
+            margin-top: 0;
+            font-size: 18px;
+            margin-bottom: 16px;
+            color: #333;
+        }
+
+        .form-group {
+            margin-bottom: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .form-group label {
+            font-size: 13px;
+            font-weight: 500;
+            color: #555;
+        }
+
+        .form-group input,
+        .form-group textarea {
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            font-size: 14px;
+            font-family: inherit;
+        }
+
+        .form-group textarea {
+            resize: vertical;
+            min-height: 60px;
+        }
+
+        .dialog-actions {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+            margin-top: 20px;
+        }
+
+        .dialog-actions button {
+            width: auto;
+            padding: 8px 16px;
+        }
+
+        .btn-cancel {
+            background: #9e9e9e;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="header">
+        <h1>🐾 Питомец рядом — Админка ({{ pets|length }})</h1>
+        <div class="header-actions">
+            <button onclick="processQueue()" class="btn-link btn-process">⚙️ Обработать Push</button>
+            <a href="/docs" class="btn-link swagger-btn">Перейти в Swagger API</a>
+            <a href="/logout" class="btn-link logout-btn">Выйти</a>
+        </div>
+    </div>
+
+    <div class="table-wrap">
+        {% if pets %}
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Фото</th>
+                    <th>Питомец</th>
+                    <th>Улица и координаты</th>
+                    <th>Описание и контакты</th>
+                    <th>Статусы и ИИ</th>
+                    <th>Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pet in pets %}
+                <tr>
+                    <td><strong>#{{ pet.id }}</strong><br><small>user: {{ pet.user_id or 'гость' }}</small></td>
+                    <td>
+                        {% if pet.photo_url %}
+                        <a href="{{ pet.photo_url }}" target="_blank">
+                            <img src="{{ pet.photo_url }}" alt="Фото" class="pet-img">
+                        </a>
+                        {% else %}
+                        <small style="color:#888;">Без фото</small>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <strong>{{ pet.name or 'Без клички' }}</strong><br>
+                        Вид: {% if pet.species == 'dog' %}Собака{% elif pet.species == 'cat' %}Кошка{% else %}{{
+                        pet.species }}{% endif %}<br>
+                        {% if pet.breed %}Порода: {{ pet.breed }}<br>{% endif %}
+                        Тип: <b>{{ 'Пропал' if pet.report_type == 'lost' else 'Найден' }}</b>
+                    </td>
+                    <td>
+                        {{ pet.street }}<br>
+                        {% if pet.latitude and pet.longitude %}
+                        <small style="color:#555;">{{ "%.5f"|format(pet.latitude) }}, {{ "%.5f"|format(pet.longitude)
+                            }}</small>
+                        {% else %}
+                        <small style="color:#999;">Координаты не заданы</small>
+                        {% endif %}
+                    </td>
+                    <td class="comment-cell">
+                        <div>{{ pet.comment }}</div>
+                        <div style="margin-top:6px;"><strong>Контакт:</strong> {{ pet.contact_email }}</div>
+                    </td>
+                    <td>
+                        <div>
+                            Поиск: <span class="badge badge-{{ pet.status }}">{{ 'Ищут' if pet.status == 'active' else
+                                'Найден' }}</span>
+                        </div>
+                        <div style="margin-top:4px;">
+                            Модерация: <span class="badge badge-{{ pet.moderation_status }}">{{ pet.moderation_status
+                                }}</span>
+                        </div>
+                        {% if pet.moderation_reason %}
+                        <div style="color:#c62828; font-size:12px; margin-top:4px;">Причина: {{ pet.moderation_reason }}
+                        </div>
+                        {% endif %}
+                        {% if pet.holo_llm_check %}
+                        <div class="llm-box">🤖 AI: {{ pet.holo_llm_check }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="actions">
+                            <button type="button" onclick="openEditModal({{ pet.id }})" class="btn-edit">✏️
+                                Редактировать</button>
+
+                            {% if pet.moderation_status != 'approved' %}
+                            <form action="/admin/approve/{{ pet.id }}" method="post">
+                                <button type="submit" class="btn-approve">✅ Одобрить</button>
+                            </form>
+                            {% endif %}
+
+                            {% if pet.moderation_status != 'rejected' %}
+                            <form action="/admin/reject/{{ pet.id }}" method="post" class="reject-form">
+                                <input type="text" name="reason" class="reject-input" placeholder="Причина..." required>
+                                <button type="submit" class="btn-reject" style="width:auto;">🚫</button>
+                            </form>
+                            {% endif %}
+
+                            {% if pet.status == 'active' %}
+                            <form action="/admin/found/{{ pet.id }}" method="post">
+                                <button type="submit" class="btn-found">🏠 Найден</button>
+                            </form>
+                            {% endif %}
+
+                            <form action="/admin/delete/{{ pet.id }}" method="post"
+                                onsubmit="return confirm('Удалить объявление #{{ pet.id }} и его фото?');">
+                                <button type="submit" class="btn-delete">🗑 Удалить</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="empty-msg">Данных нет. Добавьте питомцев через Swagger API или форму на сайте.</div>
+        {% endif %}
+    </div>
+
+    <!-- Модальное окно для редактирования -->
+    <dialog id="editDialog">
+        <h2>Редактирование #<span id="edit-id-label"></span></h2>
+        <form id="editForm" onsubmit="saveEdit(event)">
+            <input type="hidden" id="edit-id">
+
+            <div class="form-group">
+                <label>Кличка</label>
+                <input type="text" id="edit-name" maxlength="100">
+            </div>
+            <div class="form-group">
+                <label>Вид (обязательно) *</label>
+                <input type="text" id="edit-species" required minlength="2" maxlength="50">
+            </div>
+            <div class="form-group">
+                <label>Порода</label>
+                <input type="text" id="edit-breed" maxlength="100">
+            </div>
+            <div class="form-group">
+                <label>Улица (обязательно) *</label>
+                <input type="text" id="edit-street" required minlength="2" maxlength="100">
+            </div>
+            <div style="display: flex; gap: 10px;">
+                <div class="form-group" style="flex: 1;">
+                    <label>Широта</label>
+                    <input type="number" step="any" id="edit-latitude" min="-90" max="90">
+                </div>
+                <div class="form-group" style="flex: 1;">
+                    <label>Долгота</label>
+                    <input type="number" step="any" id="edit-longitude" min="-180" max="180">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Описание (обязательно) *</label>
+                <textarea id="edit-comment" required minlength="1" maxlength="2000"></textarea>
+            </div>
+            <div class="form-group">
+                <label>Email для связи</label>
+                <input type="email" id="edit-email" maxlength="100">
+            </div>
+            <div class="form-group">
+                <label>Телефон / Telegram</label>
+                <input type="text" id="edit-phone" maxlength="100">
+            </div>
+
+            <div class="dialog-actions">
+                <button type="button" class="btn-cancel"
+                    onclick="document.getElementById('editDialog').close()">Отмена</button>
+                <button type="submit" class="btn-approve">Сохранить</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script>
+        async function openEditModal(id) {
+            try {
+                const res = await fetch(`/api/pets/${id}`);
+                if (!res.ok) throw new Error('Не удалось загрузить данные');
+                const pet = await res.json();
+
+                document.getElementById('edit-id').value = pet.id;
+                document.getElementById('edit-id-label').textContent = pet.id;
+                document.getElementById('edit-name').value = pet.name ?? '';
+                document.getElementById('edit-species').value = pet.species ?? '';
+                document.getElementById('edit-breed').value = pet.breed ?? '';
+                document.getElementById('edit-street').value = pet.street ?? '';
+                document.getElementById('edit-latitude').value = pet.latitude ?? '';
+                document.getElementById('edit-longitude').value = pet.longitude ?? '';
+                document.getElementById('edit-comment').value = pet.comment ?? '';
+                document.getElementById('edit-email').value = pet.contact_email ?? '';
+                document.getElementById('edit-phone').value = pet.contact_phone ?? '';
+
+                document.getElementById('editDialog').showModal();
+            } catch (e) {
+                alert(e.message);
+            }
+        }
+
+        async function saveEdit(event) {
+            event.preventDefault();
+            const id = document.getElementById('edit-id').value;
+
+            const data = {
+                name: document.getElementById('edit-name').value || null,
+                species: document.getElementById('edit-species').value,
+                breed: document.getElementById('edit-breed').value || null,
+                street: document.getElementById('edit-street').value,
+                latitude: document.getElementById('edit-latitude').value ? parseFloat(document.getElementById('edit-latitude').value) : null,
+                longitude: document.getElementById('edit-longitude').value ? parseFloat(document.getElementById('edit-longitude').value) : null,
+                comment: document.getElementById('edit-comment').value,
+                contact_email: document.getElementById('edit-email').value || null,
+                contact_phone: document.getElementById('edit-phone').value || null
+            };
+
+            try {
+                const res = await fetch(`/api/pets/${id}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+
+                if (res.ok) {
+                    document.getElementById('editDialog').close();
+                    location.reload();
+                } else {
+                    const err = await res.json();
+                    alert('Ошибка сохранения: ' + (err.detail || 'Неизвестная ошибка'));
+                }
+            } catch (e) {
+                alert('Ошибка сети: ' + e.message);
+            }
+        }
+
+        async function processQueue() {
+            if (!confirm('Запустить обработку очереди Push?')) return;
+            try {
+                const res = await fetch('/api/admin/process-push-jobs', { method: 'POST' });
+                if (res.ok) {
+                    alert('Очередь push-уведомлений успешно обработана.');
+                } else {
+                    alert('Ошибка при обработке очереди.');
+                }
+            } catch (e) {
+                alert('Ошибка сети: ' + e.message);
+            }
+        }
+    </script>
+
+</body>
+
+</html>
