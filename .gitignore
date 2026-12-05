@@ -13,3 +13,8 @@ dist/
 # Локальные настройки; примеры можно сохранять
 .env.*
 !.env.example
+venv/
+.vscode/
+.continue/
+.env
+__pycache__/
