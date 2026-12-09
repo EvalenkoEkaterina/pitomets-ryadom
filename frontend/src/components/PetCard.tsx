@@ -1,17 +1,19 @@
 import { useState } from 'react'
 import type { Pet } from '../types/pet'
+import ModerationStatus from './ModerationStatus'
 import { Link, useSearchParams } from 'react-router-dom'
 
 type PetCardProps = {
   pet: Pet
+  owner?: boolean
 }
 
-function PetCard({ pet }: PetCardProps) {
+function PetCard({ pet, owner = false }: PetCardProps) {
   const [searchParams] = useSearchParams()
 
   const query = searchParams.toString()
 
-  let petUrl = `/pets/${pet.id}`
+  let petUrl = owner ? `/my-pets/${pet.id}` : `/pets/${pet.id}`
 
   if (query) {
     petUrl = `${petUrl}?${query}`
@@ -64,6 +66,7 @@ function PetCard({ pet }: PetCardProps) {
           <p><strong>Вид:</strong> {speciesLabel}</p>
           <p><strong>Место:</strong> {pet.street || 'Не указано'}</p>
           <p><strong>Статус поиска:</strong> {status}</p>
+          {owner && <ModerationStatus pet={pet} />}
         </div>
       </Link>
     </article>

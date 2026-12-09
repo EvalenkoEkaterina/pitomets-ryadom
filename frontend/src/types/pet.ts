@@ -9,4 +9,9 @@ export type Pet = {
   contact_phone?: string | null
   photo_url: string | null
   status: 'active' | 'found'
+  moderation_status?: 'pending' | 'approved' | 'rejected' | null
+  moderation_reason?: string | null
+  breed?: string | null
+  latitude?: number | null
+  longitude?: number | null
 }

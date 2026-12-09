@@ -75,6 +75,42 @@ export type NewPet = {
   photo: File | null
 }
 
+export type PetUpdate = Partial<Pick<NewPet, 'name' | 'species' | 'street' | 'comment' | 'contact_email' | 'contact_phone' | 'latitude' | 'longitude'>> & { breed?: string }
+
+async function ownerRequest(path: string, token: string, options?: RequestInit) {
+  const response = await fetchApi(`${API_URL}/api/${path}`, {
+    ...options,
+    headers: { Authorization: `Bearer ${token}`, ...(options?.headers || {}) },
+  })
+  if (!response.ok) {
+    const error = await apiError(response)
+    throw new Error(`HTTP ${response.status}: ${error.message}`)
+  }
+  return response.json()
+}
+
+export async function getMyPets(token: string, signal?: AbortSignal): Promise<Pet[]> {
+  const result = await ownerRequest('my-pets', token, { signal })
+  if (!Array.isArray(result)) throw new Error('Сервер вернул неожиданный формат списка объявлений.')
+  return result
+}
+
+export async function updatePet(id: number, data: PetUpdate, token: string): Promise<Pet> {
+  const result = await ownerRequest(`pets/${id}`, token, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  })
+  if (!result?.data || typeof result.data.id !== 'number') throw new Error('Сервер не вернул обновлённое объявление.')
+  return result.data
+}
+
+export async function finishPet(id: number, token: string): Promise<Pet> {
+  const result = await ownerRequest(`pets/${id}/found`, token, { method: 'PATCH' })
+  if (!result?.data || typeof result.data.id !== 'number') throw new Error('Сервер не вернул обновлённое объявление.')
+  return result.data
+}
+
 export type PublicationStatus = 'published' | 'pending' | 'received'
 
 const publicationFields = new Map([

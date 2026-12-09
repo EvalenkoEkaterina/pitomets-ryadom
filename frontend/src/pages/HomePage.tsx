@@ -31,6 +31,7 @@ function HomePage({ isSignedIn }: { isSignedIn: boolean }) {
         <Link to="/pets">Объявления</Link>
         <a href="#how-it-works" onClick={(event) => { event.preventDefault(); scrollToSection('how-it-works') }}>Как это работает</a>
         <a href="#about" onClick={(event) => { event.preventDefault(); scrollToSection('about') }}>О проекте</a>
+        {isSignedIn && <Link to="/my-pets">Мои объявления</Link>}
         <Link className="button_2 header-login" to="/login">{isSignedIn ? 'Аккаунт' : 'Войти'}</Link>
       </nav>
     </div></header>
@@ -58,7 +59,7 @@ function HomePage({ isSignedIn }: { isSignedIn: boolean }) {
         <details><summary>Нужна ли регистрация?</summary><p>Просматривать объявления можно без регистрации. Можно зарегистрироваться по электронной почте и войти в аккаунт. Для отправки объявления нужно войти в аккаунт.</p></details>
         <details><summary>Как выбирается место для уведомлений?</summary><p>Можно определить местоположение через браузер или выбрать точку на карте вручную. Сохранение подписки на сервере пока не подключено.</p></details>
         <details><summary>Можно ли отключить уведомления?</summary><p>Возможность отказа от подписки будет доступна после подключения уведомлений. Сейчас сайт не оформляет подписку.</p></details>
-        <details><summary>Что делать, когда питомец нашёлся?</summary><p>Нужно завершить поиск в объявлении. Изменение статуса в своих объявлениях пока недоступно.</p></details>
+        <details><summary>Что делать, когда питомец нашёлся?</summary><p>Откройте своё объявление в личном кабинете и нажмите «Завершить поиск».</p></details>
       </div></section>
       <section className="about-section" id="about"><div className="landing-container"><h2>О проекте</h2><p>Помогаем искать потерянных животных и сообщать о находках.</p><blockquote>Иногда дорога домой начинается с внимательного соседа.</blockquote></div></section>
     </main>

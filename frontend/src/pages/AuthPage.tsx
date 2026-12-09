@@ -87,6 +87,7 @@ export default function AuthPage({
       {user && (
         <div className="pet-form">
           <p style={{ overflowWrap: 'anywhere' }}>Вы вошли как <strong>{user.email}</strong></p>
+          <Link className="button_1" to="/my-pets">Мои объявления</Link>
           <button type="button" onClick={onSignOut}>Выйти</button>
         </div>
       )}
