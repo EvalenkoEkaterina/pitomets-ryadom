@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
-// Проверяем браузерные функции без настоящей подписки и без отправки в интернет.
 function transpileToDataUrl(source) {
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
@@ -11,7 +10,6 @@ function transpileToDataUrl(source) {
   return `data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`
 }
 
-// У data: URL нет каталога, поэтому зависимость тоже загружаем по абсолютному URL.
 const fetchApiSource = readFileSync(new URL('../src/api/fetchApi.ts', import.meta.url), 'utf8')
 const fetchApiUrl = transpileToDataUrl(fetchApiSource)
 const source = readFileSync(new URL('../src/api/notifications.ts', import.meta.url), 'utf8')

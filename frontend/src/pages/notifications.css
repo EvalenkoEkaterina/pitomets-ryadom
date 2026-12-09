@@ -1,4 +1,3 @@
-/* Только кнопки подписки. Общие стили и карта Лизы остаются прежними. */
 .notifications-page .notification-actions {
   display: flex;
   flex-wrap: wrap;

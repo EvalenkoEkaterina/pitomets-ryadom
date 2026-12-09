@@ -1,5 +1,3 @@
-// Общий Service Worker React-приложения. Обработчики PWA добавляются сюда же.
-// Кэширование API пока не включаем, чтобы не показывать устаревшие объявления.
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()))
 
