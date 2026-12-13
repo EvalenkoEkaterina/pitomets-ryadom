@@ -1,61 +1,11 @@
 # Питомец рядом
 
-Командный проект на Django.
+Веб-приложение для поиска пропавших и найденных питомцев. Каталог доступен без аккаунта. После входа можно опубликовать объявление и управлять поиском. Уведомления можно включить для выбранной на карте точки.
 
-## Что нужно установить
+## Запуск общей версии
 
-- Python 3.14
-- Git
+1. Создайте отдельную базу PostgreSQL и [запустите API](backend/README.md).
+2. [Запустите фронтенд](frontend/README.md) с адресом API в `VITE_API_URL`.
+3. Для демонстрации фото настройте Supabase Storage, а для push задайте VAPID и включите [планировщик](backend/notifications/STAGES.md).
 
-Версии пакетов проекта указаны в `requirements.txt`.
-
-## Как запустить проект
-
-Откройте Терминал в папке `pitomets-ryadom`.
-
-### 1. Создайте и включите окружение
-
-На macOS:
-
-```bash
-python3.14 -m venv .venv
-source .venv/bin/activate
-```
-
-На Windows в командной строке CMD:
-
-```bat
-py -3.14 -m venv .venv
-.venv\Scripts\activate.bat
-```
-
-### 2. Установите пакеты
-
-```bash
-python -m pip install -r requirements.txt
-```
-
-### 3. Подготовьте локальную базу данных
-
-```bash
-python manage.py migrate
-```
-
-### 4. Запустите сервер
-
-```bash
-python manage.py runserver
-```
-
-Откройте в браузере: http://127.0.0.1:8000/
-
-Для остановки сервера нажмите Control + C в Терминале.
-
-## Где находятся файлы
-
-- `config/` — настройки Django и адреса страниц.
-- `templates/` — HTML-файлы страниц.
-- `static/css/` — CSS-файлы оформления.
-- `requirements.txt` — список пакетов и их версий.
-
-Окружение `.venv`, локальная база данных и файл `.env` исключены из Git через `.gitignore`.
+На общей версии используется React, FastAPI и PostgreSQL. [Сценарии приёмки](docs/qa-test-cases.md) · [Отчёт QA](docs/qa-report.md).
