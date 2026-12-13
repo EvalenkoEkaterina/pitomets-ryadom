@@ -1,16 +1,20 @@
-# Backend FastAPI (Pet Finder)
+# Серверная часть «Питомца рядом»
 
-## О проекте
-Бэкенд для сервиса поиска потерянных питомцев. 
-Написан на FastAPI с использованием асинхронного драйвера `asyncpg` для работы с базой данных PostgreSQL.
+Запускайте команды из корня репозитория. Нужны Python 3.12 и PostgreSQL.
 
-## Как запустить локально:
-1. Установите зависимости: `pip install -r requirements.txt`
-2. Создайте файл `.env` (по примеру `.env.example`) и впишите свои данные от PostgreSQL.
-3. Запустите сервер: `uvicorn main:app --reload`
-4. Документация (Swagger): `http://127.0.0.1:8000/docs`
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp backend/.env.example backend/.env
+```
 
-Запуск и проверка Web Push: [WEB_PUSH.md](WEB_PUSH.md).
+Создайте тестовую PostgreSQL и заполните `DATABASE_URL`, `SECRET_KEY`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`. Для браузерных запросов добавьте адрес фронтенда в `CORS_ORIGINS`. При старте сервер создаёт недостающие таблицы и поля. Существующие объявления без статуса модерации можно проверить в админке.
 
-Этапы рассылки и список зависимостей общей ветки: [notifications/STAGES.md](notifications/STAGES.md).
+```bash
+python -m uvicorn main:app --app-dir backend --reload
+```
 
+Вход в админку доступен через `/login` на HTTPS-стенде. Для фото задайте `SUPABASE_URL` и `SUPABASE_KEY` на сервере и настройте бакет `pets` в Supabase Storage. Объявление с фото ожидает ручного одобрения. Для поэтапного push настройте `PUSH_SCHEDULER_ENABLED=1`, VAPID и `FRONTEND_URL`. [Подробности о планировщике](notifications/STAGES.md).
+
+На Render используйте `python -m pip install -r requirements.txt` для сборки и `uvicorn main:app --app-dir backend --host 0.0.0.0 --port $PORT` для запуска из корня. Значения секретов задаются в настройках сервиса.
