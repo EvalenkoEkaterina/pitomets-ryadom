@@ -45,12 +45,13 @@ class PostgreSQLSubscriptionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(sorted(results), [False, True])
             await repository.finish_delivery(900001, endpoint, 1, "sent")
             self.assertFalse(await repository.reserve_delivery(900001, endpoint, 1))
-            from unittest.mock import patch
+            from unittest.mock import AsyncMock, patch
             from notifications.service import send_to_recipients
             rows = [row for row in await repository.get_active_subscriptions() if row["endpoint"] == endpoint]
             with (
                 patch.dict(os.environ, {"VAPID_CLAIMS_SUB": "mailto:test@example.com"}),
                 patch("notifications.service._private_key", return_value="test-key"),
+                patch("notifications.repository.pet_can_notify", new=AsyncMock(return_value=True)),
                 patch("notifications.service._send") as send,
             ):
                 first = await send_to_recipients(900002, rows, "Тест", "Рядом", "http://localhost/#/pets/900002")

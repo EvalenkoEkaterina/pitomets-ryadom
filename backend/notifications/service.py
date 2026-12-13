@@ -76,15 +76,18 @@ async def send_test_notification() -> dict:
 
 
 async def send_announcement(pet_id: int, latitude: float, longitude: float,
-                            title: str, body: str) -> dict:
+                            title: str, body: str, radius_m: int = 1000,
+                            stage: int = 1) -> dict:
     """Вызывается общим backend только после публикации объявления."""
     frontend_url = os.getenv("FRONTEND_URL", "").rstrip("/")
     if not frontend_url or not os.getenv("VAPID_CLAIMS_SUB"):
         raise RuntimeError("Set FRONTEND_URL and VAPID_CLAIMS_SUB")
     _private_key()
-    recipients = select_nearby(await repository.get_active_subscriptions(), latitude, longitude)
+    if not await repository.pet_can_notify(pet_id):
+        return {"selected": 0, "sent": 0, "skipped": 0, "failed": 0, "paused": True}
+    recipients = select_nearby(await repository.get_active_subscriptions(), latitude, longitude, radius_m)
     return await send_to_recipients(pet_id, recipients, title, body,
-                                    f"{frontend_url}/#/pets/{pet_id}")
+                                    f"{frontend_url}/#/pets/{pet_id}", stage)
 
 
 async def send_to_recipients(pet_id: int, recipients: list[dict], title: str,
@@ -96,6 +99,9 @@ async def send_to_recipients(pet_id: int, recipients: list[dict], title: str,
         raise RuntimeError("VAPID_CLAIMS_SUB is not set")
     _private_key()
     for subscription in recipients:
+        if not await repository.pet_can_notify(pet_id):
+            report['paused'] = True
+            break
         endpoint = subscription["endpoint"]
         if not await repository.reserve_delivery(pet_id, endpoint, stage):
             report["skipped"] += 1
@@ -106,6 +112,10 @@ async def send_to_recipients(pet_id: int, recipients: list[dict], title: str,
                 await repository.finish_delivery(pet_id, endpoint, stage, "cancelled")
                 report["skipped"] += 1
                 continue
+            if not await repository.pet_can_notify(pet_id):
+                await repository.release_unsent_delivery(pet_id, endpoint, stage)
+                report['paused'] = True
+                break
             await asyncio.to_thread(_send, subscription, payload, claims_sub)
             await repository.finish_delivery(pet_id, endpoint, stage, "sent")
             report["sent"] += 1

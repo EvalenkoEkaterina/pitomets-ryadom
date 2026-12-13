@@ -76,14 +76,21 @@ async def update_location(endpoint: str, latitude: float, longitude: float) -> b
 
 
 async def reserve_delivery(pet_id: int, endpoint: str, stage: int) -> bool:
-    # Уникальный ключ защищает и от двух одновременных запусков.
+    # Общий для всех этапов ключ защищает и от параллельных запусков.
     async with database.pool.acquire() as connection:
-        result = await connection.fetchval(
-            """INSERT INTO push_deliveries (pet_id, endpoint, stage)
-               VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING pet_id""",
-            pet_id, endpoint, stage,
-        )
-    return result is not None
+        async with connection.transaction():
+            result = await connection.fetchval(
+                """INSERT INTO push_recipients (pet_id, endpoint)
+                   VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING pet_id""",
+                pet_id, endpoint,
+            )
+            if result is None:
+                return False
+            await connection.execute(
+                "INSERT INTO push_deliveries (pet_id, endpoint, stage) VALUES ($1,$2,$3)",
+                pet_id, endpoint, stage,
+            )
+    return True
 
 
 async def finish_delivery(pet_id: int, endpoint: str, stage: int, status: str):
@@ -92,4 +99,67 @@ async def finish_delivery(pet_id: int, endpoint: str, stage: int, status: str):
             "UPDATE push_deliveries SET status=$4 WHERE pet_id=$1 AND endpoint=$2 AND stage=$3",
             pet_id, endpoint, stage, status,
         )
+
+
+async def pet_can_notify(pet_id: int) -> bool:
+    async with database.pool.acquire() as connection:
+        return await connection.fetchval(
+            """SELECT EXISTS(SELECT 1 FROM lost_pets
+               WHERE id=$1 AND status='active' AND moderation_status='approved')""", pet_id
+        )
+
+
+async def add_campaign(pet_id, latitude, longitude, published_at, connection=None):
+    if connection is None:
+        async with database.pool.acquire() as connection:
+            return await add_campaign(pet_id, latitude, longitude, published_at, connection)
+    return await connection.fetchval(
+        """INSERT INTO push_campaigns (pet_id, latitude, longitude, published_at)
+           SELECT id, $2, $3, $4 FROM lost_pets
+           WHERE id=$1 AND status='active' AND moderation_status='approved'
+           ON CONFLICT DO NOTHING RETURNING pet_id""",
+        pet_id, latitude, longitude, published_at,
+    ) is not None
+
+
+async def get_campaigns():
+    async with database.pool.acquire() as connection:
+        # found и удаление останавливают рассылку также после перезапуска сервера.
+        await connection.execute("""
+            UPDATE push_campaigns c SET stopped=TRUE
+            WHERE NOT EXISTS(SELECT 1 FROM lost_pets p WHERE p.id=c.pet_id AND p.status='active')
+        """)
+        return await connection.fetch("""
+            SELECT c.*, p.report_type FROM push_campaigns c
+            JOIN lost_pets p ON p.id=c.pet_id
+            WHERE NOT c.stopped AND c.last_stage<4 AND p.status='active'
+              AND p.moderation_status='approved'
+            ORDER BY c.published_at, c.pet_id
+        """)
+
+
+async def finish_stage(pet_id, stage):
+    async with database.pool.acquire() as connection:
+        await connection.execute(
+            """UPDATE push_campaigns c SET last_stage=GREATEST(last_stage,$2)
+               WHERE pet_id=$1 AND NOT stopped AND EXISTS(
+                 SELECT 1 FROM lost_pets p WHERE p.id=c.pet_id
+                   AND p.status='active' AND p.moderation_status='approved')""",
+            pet_id, stage,
+        )
+
+
+async def release_unsent_delivery(pet_id, endpoint, stage):
+    # В сеть ещё не обращались: после снятия паузы этот получатель имеет право на push.
+    async with database.pool.acquire() as connection:
+        async with connection.transaction():
+            removed = await connection.fetchval(
+                """DELETE FROM push_deliveries
+                   WHERE pet_id=$1 AND endpoint=$2 AND stage=$3 AND status='pending'
+                   RETURNING pet_id""", pet_id, endpoint, stage,
+            )
+            if removed is not None:
+                await connection.execute(
+                    "DELETE FROM push_recipients WHERE pet_id=$1 AND endpoint=$2", pet_id, endpoint,
+                )
 
