@@ -21,4 +21,10 @@ experiments/web-push/.env
 experiments/web-push/subscriptions.json
 experiments/web-push/vapid_private.pem
 experiments/web-push/private_key.pem
-experiments/web-push/public_key.pem.vscode/
+experiments/web-push/public_key.pem
+.vscode/
+.idea/
+.continue/
+.ruff_cache/
+venv/
+*.pem
