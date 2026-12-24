@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom'
 import catDogImage from '../assets/cat_dog.jpg'
 
+const teamEmail = 'pitomets.ryadom@mail.ru'
+
 function Paw() {
   return <svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><ellipse cx="11" cy="15" rx="5" ry="7" transform="rotate(-25 11 15)"/><ellipse cx="22" cy="9" rx="5" ry="7"/><ellipse cx="34" cy="12" rx="5" ry="7" transform="rotate(20 34 12)"/><ellipse cx="41" cy="23" rx="5" ry="6" transform="rotate(30 41 23)"/><path d="M12 34c0-6 6-15 13-15s13 9 13 15c0 8-9 4-13 4s-13 4-13-4Z"/></svg>
 }
@@ -51,22 +53,35 @@ function HomePage({ isSignedIn }: { isSignedIn: boolean }) {
       </div></section>
       <section className="notification-section"><div className="landing-container notification-inner">
         <div><h2>Вы можете помочь, даже если ваш питомец дома</h2><p>Выберите место и получайте уведомления о животных поблизости.</p>
-          <Link className="button-light" to="/notifications">Настроить уведомления</Link><p className="feature-note">Выбор места доступен. Подключение уведомлений ожидается.</p>
+          <Link className="button-light" to="/notifications">Настроить уведомления</Link>
         </div>
         <div className="decorative-map" aria-hidden="true"><div className="map-roads"/><div className="map-radius"/><span className="decorative-pin"><Paw/></span></div>
       </div></section>
       <section className="faq-section"><div className="landing-container"><h2>Частые вопросы</h2>
-        <details><summary>Нужна ли регистрация?</summary><p>Просматривать объявления можно без регистрации. Можно зарегистрироваться по электронной почте и войти в аккаунт. Для отправки объявления нужно войти в аккаунт.</p></details>
-        <details><summary>Как выбирается место для уведомлений?</summary><p>Можно определить местоположение через браузер или выбрать точку на карте вручную. Сохранение подписки на сервере пока не подключено.</p></details>
-        <details><summary>Можно ли отключить уведомления?</summary><p>Возможность отказа от подписки будет доступна после подключения уведомлений. Сейчас сайт не оформляет подписку.</p></details>
-        <details><summary>Что делать, когда питомец нашёлся?</summary><p>Откройте своё объявление в личном кабинете и нажмите «Завершить поиск».</p></details>
+        <details>
+          <summary>Нужна ли регистрация?</summary>
+          <p>Смотреть объявления можно без регистрации. Чтобы разместить своё, войдите в аккаунт или зарегистрируйтесь по электронной почте.</p>
+        </details>
+        <details>
+          <summary>Как выбрать место для уведомлений?</summary>
+          <p>Нажмите «Настроить уведомления». Отметьте точку на карте или нажмите «Моё местоположение», затем выберите «Включить уведомления». Если вы уже подписаны, нажмите «Сохранить точку».</p>
+        </details>
+        <details>
+          <summary>Как отключить уведомления?</summary>
+          <p>На устройстве, где вы включили уведомления, откройте сайт в том же браузере. Нажмите «Настроить уведомления», затем «Выключить уведомления».</p>
+        </details>
+        <details>
+          <summary>Что делать, если питомец нашёлся?</summary>
+          <p>В разделе «Мои объявления» откройте объявление о пропаже. Нажмите «Завершить поиск», затем «Подтвердить завершение».</p>
+        </details>
       </div></section>
       <section className="about-section" id="about"><div className="landing-container"><h2>О проекте</h2><p>Помогаем искать потерянных животных и сообщать о находках.</p><blockquote>Иногда дорога домой начинается с внимательного соседа.</blockquote></div></section>
     </main>
     <footer className="site-footer"><div className="landing-container"><div className="footer-inner">
       <div><Link className="brand" to="/"><Paw/><span>Питомец рядом</span></Link><p>Помогаем питомцам вернуться домой</p></div>
       <Link to="/pets">Объявления</Link><a href="#about" onClick={(event) => { event.preventDefault(); scrollToSection('about') }}>О проекте</a>
-      <span>Сообщить об ошибке<small>Контакт команды скоро появится</small></span><span>Связаться с командой<small>Контакт уточняется</small></span>
+      <a href={`mailto:${teamEmail}?subject=${encodeURIComponent('Ошибка на сайте «Питомец рядом»')}`}>Сообщить об ошибке</a>
+      <a href={`mailto:${teamEmail}`}>Связаться с командой<small>{teamEmail}</small></a>
     </div><p className="copyright">Учебный проект · 2026</p></div></footer>
   </div>
 }
