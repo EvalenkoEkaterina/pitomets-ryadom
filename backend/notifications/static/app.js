@@ -4,6 +4,7 @@ const unsubscribeButton = document.querySelector("#unsubscribeButton");
 const statusBadge = document.querySelector("#statusBadge");
 const statusText = document.querySelector("#statusText");
 const logList = document.querySelector("#log");
+const saveLocationBtn = document.querySelector("#saveLocationBtn"); // НОВОЕ
 
 function log(message) {
   const item = document.createElement("li");
@@ -89,6 +90,33 @@ subscribeButton.addEventListener("click", async () => {
   } catch (error) {
     setState("Ошибка", error.message, { subscribe: true });
     log(error.message);
+  }
+});
+
+// НОВЫЙ ОБРАБОТЧИК ДЛЯ КНОПКИ КООРДИНАТ
+saveLocationBtn.addEventListener("click", async () => {
+  try {
+    const lat = parseFloat(document.querySelector("#latInput").value);
+    const lon = parseFloat(document.querySelector("#lonInput").value);
+    
+    if (isNaN(lat) || isNaN(lon)) return alert('Введите корректные числа');
+
+    const subscription = await (await getRegistration()).pushManager.getSubscription();
+    if (!subscription) return alert('Сначала нажмите "Подписаться"!');
+
+    await requestJson("/api/push/subscriptions/location", {
+      method: "PATCH",
+      body: JSON.stringify({ 
+        endpoint: subscription.endpoint, 
+        latitude: lat, 
+        longitude: lon 
+      }),
+    });
+
+    alert(`Координаты (${lat}, ${lon}) успешно привязаны!`);
+    log(`Точка обновлена: ${lat}, ${lon}`);
+  } catch (error) {
+    alert("Ошибка сохранения координат: " + error.message);
   }
 });
 

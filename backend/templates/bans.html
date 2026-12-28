@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Бан-лист «Питомец рядом»</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', 'Segoe UI', sans-serif;
+            background: #0b1020;
+            background-image:
+                radial-gradient(900px circle at 15% -10%, rgba(249, 115, 22, 0.12), transparent 60%),
+                radial-gradient(700px circle at 90% 0%, rgba(225, 29, 72, 0.10), transparent 55%);
+            background-attachment: fixed;
+            color: #e2e8f0;
+            min-height: 100vh;
+        }
+
+        a {
+            text-decoration: none;
+        }
+
+        .topbar {
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            padding: 14px 28px;
+            background: rgba(11, 16, 32, 0.75);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 19px;
+            font-weight: 800;
+            color: #fff;
+        }
+
+        .brand .paw {
+            font-size: 24px;
+            filter: drop-shadow(0 2px 8px rgba(249, 115, 22, 0.6));
+        }
+
+        .brand small {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1.6px;
+            color: #7dd3fc;
+            background: rgba(56, 189, 248, 0.12);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            border-radius: 999px;
+            padding: 3px 10px;
+        }
+
+        .topbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(255, 255, 255, 0.05);
+            color: #e2e8f0;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 8px 14px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.18s ease;
+        }
+
+        .btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: rgba(255, 255, 255, 0.22);
+            transform: translateY(-1px);
+        }
+
+        .btn.danger {
+            background: linear-gradient(135deg, #e11d48, #be123c);
+            border: none;
+            color: #fff;
+            box-shadow: 0 4px 14px rgba(225, 29, 72, 0.35);
+        }
+
+        .wrap {
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 26px 28px 60px;
+        }
+
+        .toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+        }
+
+        .pills {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .pill {
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: rgba(255, 255, 255, 0.04);
+            color: #94a3b8;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 8px 16px;
+            border-radius: 999px;
+            cursor: pointer;
+            transition: all 0.18s ease;
+        }
+
+        .pill:hover {
+            color: #e2e8f0;
+            border-color: rgba(255, 255, 255, 0.25);
+        }
+
+        .pill.active {
+            background: linear-gradient(135deg, #f97316, #ea580c);
+            border-color: transparent;
+            color: #fff;
+            box-shadow: 0 4px 14px rgba(249, 115, 22, 0.35);
+        }
+
+        .search-box {
+            position: relative;
+            flex: 1;
+            max-width: 320px;
+            min-width: 200px;
+        }
+
+        .search-box .lens {
+            position: absolute;
+            left: 13px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 14px;
+            opacity: 0.5;
+        }
+
+        .search-box input {
+            width: 100%;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            color: #f1f5f9;
+            font-family: inherit;
+            font-size: 14px;
+            padding: 10px 14px 10px 38px;
+            outline: none;
+            transition: all 0.2s ease;
+        }
+
+        .search-box input:focus {
+            border-color: rgba(249, 115, 22, 0.6);
+            box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.15);
+        }
+
+        .search-box input::placeholder {
+            color: #64748b;
+        }
+
+        .user-card {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 16px;
+            padding: 16px 20px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-bottom: 10px;
+            transition: all 0.2s ease;
+        }
+
+        .user-card:hover {
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+
+        .user-card.is-banned {
+            border-color: rgba(239, 68, 68, 0.4);
+            background: rgba(239, 68, 68, 0.05);
+        }
+
+        .avatar {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            font-weight: 800;
+            color: #fff;
+            flex-shrink: 0;
+            background: linear-gradient(135deg, #f97316, #ea580c);
+        }
+
+        .is-banned .avatar {
+            background: linear-gradient(135deg, #ef4444, #b91c1c);
+        }
+
+        .user-info {
+            flex: 1;
+            min-width: 180px;
+        }
+
+        .user-email {
+            font-size: 15px;
+            font-weight: 700;
+            color: #fff;
+            word-break: break-all;
+        }
+
+        .user-sub {
+            font-size: 12px;
+            color: #64748b;
+            margin-top: 2px;
+        }
+
+        .user-reason {
+            font-size: 12.5px;
+            color: #fca5a5;
+            margin-top: 4px;
+        }
+
+        .badge {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 4px 12px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+
+        .badge.ok {
+            background: rgba(34, 197, 94, 0.14);
+            color: #86efac;
+            border: 1px solid rgba(34, 197, 94, 0.35);
+        }
+
+        .badge.banned {
+            background: rgba(239, 68, 68, 0.14);
+            color: #fca5a5;
+            border: 1px solid rgba(239, 68, 68, 0.35);
+        }
+
+        .ban-form {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .ban-form input {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 10px;
+            color: #f1f5f9;
+            font-family: inherit;
+            font-size: 13px;
+            padding: 8px 12px;
+            width: 210px;
+            outline: none;
+            transition: border-color 0.2s ease;
+        }
+
+        .ban-form input:focus {
+            border-color: rgba(239, 68, 68, 0.6);
+        }
+
+        .ban-form input::placeholder {
+            color: #64748b;
+        }
+
+        .act {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 600;
+            padding: 8px 14px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(255, 255, 255, 0.05);
+            color: #cbd5e1;
+            cursor: pointer;
+            transition: all 0.16s ease;
+        }
+
+        .act:hover {
+            transform: translateY(-1px);
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .act.ban {
+            background: linear-gradient(135deg, #e11d48, #be123c);
+            border: none;
+            color: #fff;
+            box-shadow: 0 4px 12px rgba(225, 29, 72, 0.3);
+        }
+
+        .act.unban {
+            background: linear-gradient(135deg, #16a34a, #15803d);
+            border: none;
+            color: #fff;
+            box-shadow: 0 4px 12px rgba(22, 163, 74, 0.3);
+        }
+
+        .empty {
+            text-align: center;
+            padding: 70px 20px;
+            color: #64748b;
+        }
+
+        .empty .big {
+            font-size: 52px;
+            margin-bottom: 12px;
+        }
+
+        .count-hint {
+            font-size: 13px;
+            color: #64748b;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+
+<body>
+    <header class="topbar">
+        <div class="brand"><span class="paw">🐾</span> Питомец рядом <small>Бан-лист</small></div>
+        <div class="topbar-actions">
+            <a class="btn" href="/admin">← К объявлениям</a>
+            <a class="btn danger" href="/logout">Выйти</a>
+        </div>
+    </header>
+
+    <main class="wrap">
+        <section class="toolbar">
+            <div class="pills">
+                <button class="pill active" data-filter="all" onclick="setFilter(this)">Все</button>
+                <button class="pill" data-filter="active" onclick="setFilter(this)">✅ Активные</button>
+                <button class="pill" data-filter="banned" onclick="setFilter(this)">🚫 Забаненные</button>
+            </div>
+            <div class="search-box">
+                <span class="lens">🔍</span>
+                <input type="text" id="search" placeholder="Поиск по email или ID…" oninput="applyFilters()">
+            </div>
+            <span class="count-hint" id="countHint"></span>
+        </section>
+
+        {% if not users %}
+        <div class="empty">
+            <div class="big">👥</div>
+            <p>Пользователей пока нет.</p>
+        </div>
+        {% endif %}
+
+        <section id="list">
+            {% for user in users %}
+            <div class="user-card {% if user.is_banned %}is-banned{% endif %}"
+                data-state="{{ 'banned' if user.is_banned else 'active' }}"
+                data-search="{{ user.id }} {{ user.email|lower }}">
+                <div class="avatar">{{ user.email[0]|upper }}</div>
+                <div class="user-info">
+                    <div class="user-email">{{ user.email }}</div>
+                    <div class="user-sub">ID: {{ user.id }}</div>
+                    {% if user.is_banned and user.ban_reason %}
+                    <div class="user-reason">Причина: {{ user.ban_reason }}</div>
+                    {% endif %}
+                </div>
+                {% if user.is_banned %}
+                <span class="badge banned">🚫 Забанен</span>
+                <form action="/admin/unban/{{ user.id }}" method="post">
+                    <button type="submit" class="act unban">✅ Разбанить</button>
+                </form>
+                {% else %}
+                <span class="badge ok">✅ Активен</span>
+                <form action="/admin/ban/{{ user.id }}" method="post" class="ban-form"
+                    onsubmit="return confirm('Забанить пользователя #{{ user.id }} ({{ user.email }})? Он не сможет войти в аккаунт.');">
+                    <input type="text" name="reason" placeholder="Причина" maxlength="200" required>
+                    <button type="submit" class="act ban">🚫 Забанить</button>
+                </form>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </section>
+    </main>
+
+    <script>
+        let currentFilter = 'all';
+
+        function setFilter(el) {
+            document.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
+            el.classList.add('active');
+            currentFilter = el.dataset.filter;
+            applyFilters();
+        }
+
+        function applyFilters() {
+            const query = document.getElementById('search').value.trim().toLowerCase();
+            const cards = document.querySelectorAll('.user-card');
+            let visible = 0;
+            cards.forEach(card => {
+                const okState = currentFilter === 'all' || card.dataset.state === currentFilter;
+                const okText = !query || card.dataset.search.includes(query);
+                const show = okState && okText;
+                card.style.display = show ? '' : 'none';
+                if (show) visible++;
+            });
+            document.getElementById('countHint').textContent = cards.length ? visible + ' из ' + cards.length : '';
+        }
+
+        document.addEventListener('DOMContentLoaded', applyFilters);
+    </script>
+</body>
+
+</html>

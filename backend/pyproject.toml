@@ -1,0 +1,15 @@
+[tool.ruff.lint.flake8-bugbear]
+# Считаем вызовы FastAPI безопасными значениями по умолчанию.
+# B008 не будет срабатывать на Depends, File, Query и т.д.,
+# но продолжит работать для реальных изменяемых значений.
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "fastapi.Query",
+    "fastapi.Path",
+    "fastapi.Header",
+    "fastapi.Body",
+    "fastapi.Form",
+    "fastapi.File",
+    "fastapi.Cookie",
+    "fastapi.Security",
+]

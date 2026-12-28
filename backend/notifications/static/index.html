@@ -1,11 +1,13 @@
 <!doctype html>
 <html lang="ru">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Web Push — Питомец рядом</title>
   <link rel="stylesheet" href="/web-push/style.css">
 </head>
+
 <body>
   <main class="card">
     <h1>🐾 Web Push</h1>
@@ -29,9 +31,32 @@
       <button id="unsubscribeButton" disabled>Отписаться</button>
     </div>
 
+    <!-- НОВЫЙ БЛОК ДЛЯ КООРДИНАТ -->
+    <div style="margin-top: 20px; padding: 15px; background: #f8f9fa; border-radius: 10px; border: 1px solid #dee2e6;">
+      <h3 style="margin-top: 0; font-size: 16px;">Координаты для рассылки</h3>
+      <p style="font-size: 12px; color: #6c757d;">Если не указать координаты, Push-уведомления о питомцах рядом не будут
+        приходить.</p>
+      <div style="display: flex; gap: 10px; align-items: flex-end;">
+        <div>
+          <label style="font-size: 12px;">Широта</label><br>
+          <input id="latInput" type="number" step="any" value="55.75"
+            style="width: 100px; padding: 5px; border: 1px solid #ccc; border-radius: 4px;">
+        </div>
+        <div>
+          <label style="font-size: 12px;">Долгота</label><br>
+          <input id="lonInput" type="number" step="any" value="37.62"
+            style="width: 100px; padding: 5px; border: 1px solid #ccc; border-radius: 4px;">
+        </div>
+        <button id="saveLocationBtn"
+          style="padding: 6px 12px; background: #287647; color: white; border: none; border-radius: 5px; cursor: pointer;">Сохранить
+          точку</button>
+      </div>
+    </div>
+
     <h2>Журнал</h2>
     <ul id="log"></ul>
   </main>
   <script src="/web-push/app.js"></script>
 </body>
+
 </html>
