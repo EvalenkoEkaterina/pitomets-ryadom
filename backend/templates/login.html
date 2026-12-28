@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -24,11 +25,18 @@
         }
 
         @keyframes gradientBG {
-            0% { background-position: 0% 50%; }
-            50% { background-position: 100% 50%; }
-            100% { background-position: 0% 50%; }
-        }
+            0% {
+                background-position: 0% 50%;
+            }
 
+            50% {
+                background-position: 100% 50%;
+            }
+
+            100% {
+                background-position: 0% 50%;
+            }
+        }
 
         .glass-card {
             background: rgba(255, 255, 255, 0.1);
@@ -42,35 +50,53 @@
             box-shadow: 0 15px 35px rgba(0, 0, 0, 0.2);
             color: white;
             position: relative;
-
-
             transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.4s ease;
             transform-style: preserve-3d;
         }
-
 
         .glass-card:hover {
             transform: perspective(1000px) rotateX(2deg) rotateY(-2deg) scale(1.02);
             box-shadow: -10px 15px 35px rgba(0, 0, 0, 0.3);
         }
 
-
         @keyframes shake {
-            0%, 100% { transform: translateX(0); }
-            10%, 30%, 50%, 70%, 90% { transform: translateX(-8px); }
-            20%, 40%, 60%, 80% { transform: translateX(8px); }
+
+            0%,
+            100% {
+                transform: translateX(0);
+            }
+
+            10%,
+            30%,
+            50%,
+            70%,
+            90% {
+                transform: translateX(-8px);
+            }
+
+            20%,
+            40%,
+            60%,
+            80% {
+                transform: translateX(8px);
+            }
         }
 
         .shake-error {
             animation: shake 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97) both !important;
         }
 
-
         @keyframes slideUp {
-            from { opacity: 0; transform: translateY(30px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
 
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
 
         .fox-wrapper {
             opacity: 0;
@@ -82,14 +108,22 @@
             line-height: 1;
             text-align: center;
             margin: -95px auto 15px auto;
-            filter: drop-shadow(0px 10px 15px rgba(0,0,0,0.4));
+            filter: drop-shadow(0px 10px 15px rgba(0, 0, 0, 0.4));
             animation: float 3s 0.7s ease-in-out infinite;
         }
 
         @keyframes float {
-            0% { transform: translateY(0px); }
-            50% { transform: translateY(-10px); }
-            100% { transform: translateY(0px); }
+            0% {
+                transform: translateY(0px);
+            }
+
+            50% {
+                transform: translateY(-10px);
+            }
+
+            100% {
+                transform: translateY(0px);
+            }
         }
 
         .glass-card h2 {
@@ -97,7 +131,7 @@
             letter-spacing: 1px;
             text-align: center;
             margin-bottom: 30px;
-            text-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
             font-size: 1.5rem;
             opacity: 0;
             animation: slideUp 0.6s 0.2s forwards;
@@ -113,10 +147,20 @@
             animation: slideUp 0.6s 0.25s forwards;
         }
 
+        .form-group-login {
+            opacity: 0;
+            animation: slideUp 0.6s 0.3s forwards;
+        }
 
-        .form-group-login { opacity: 0; animation: slideUp 0.6s 0.3s forwards; }
-        .form-group-password { opacity: 0; animation: slideUp 0.6s 0.4s forwards; }
-        .btn-container { opacity: 0; animation: slideUp 0.6s 0.5s forwards; }
+        .form-group-password {
+            opacity: 0;
+            animation: slideUp 0.6s 0.4s forwards;
+        }
+
+        .btn-container {
+            opacity: 0;
+            animation: slideUp 0.6s 0.5s forwards;
+        }
 
         .form-control {
             background: rgba(255, 255, 255, 0.05);
@@ -127,11 +171,18 @@
             transition: all 0.3s ease;
         }
 
-
         @keyframes pulseGlow {
-            0% { box-shadow: 0 0 0 0 rgba(255, 154, 0, 0.4); }
-            70% { box-shadow: 0 0 0 10px rgba(255, 154, 0, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(255, 154, 0, 0); }
+            0% {
+                box-shadow: 0 0 0 0 rgba(255, 154, 0, 0.4);
+            }
+
+            70% {
+                box-shadow: 0 0 0 10px rgba(255, 154, 0, 0);
+            }
+
+            100% {
+                box-shadow: 0 0 0 0 rgba(255, 154, 0, 0);
+            }
         }
 
         .form-control:focus {
@@ -141,7 +192,9 @@
             animation: pulseGlow 1.5s infinite;
         }
 
-        .form-control::placeholder { color: rgba(255, 255, 255, 0.6); }
+        .form-control::placeholder {
+            color: rgba(255, 255, 255, 0.6);
+        }
 
         .input-group-text {
             background: transparent;
@@ -155,8 +208,10 @@
             padding-left: 15px;
         }
 
-        .form-label { font-weight: 500; font-size: 0.9rem; }
-
+        .form-label {
+            font-weight: 500;
+            font-size: 0.9rem;
+        }
 
         .btn-login {
             background: linear-gradient(135deg, #ff9a00 0%, #ff5e00 100%);
@@ -186,8 +241,8 @@
         }
     </style>
 </head>
-<body>
 
+<body>
 
     <div class="glass-card {% if error %}shake-error{% endif %}">
 
@@ -209,7 +264,8 @@
                 <label for="username" class="form-label">Логин</label>
                 <div class="input-group">
                     <span class="input-group-text"><i class="bi bi-person-fill"></i></span>
-                    <input type="text" class="form-control" id="username" name="username" placeholder="Введите логин" required>
+                    <input type="text" class="form-control" id="username" name="username" placeholder="Введите логин"
+                        required>
                 </div>
             </div>
 
@@ -217,7 +273,8 @@
                 <label for="password" class="form-label">Пароль</label>
                 <div class="input-group">
                     <span class="input-group-text"><i class="bi bi-key-fill"></i></span>
-                    <input type="password" class="form-control" id="password" name="password" placeholder="••••••••" required>
+                    <input type="password" class="form-control" id="password" name="password" placeholder="••••••••"
+                        required>
                 </div>
             </div>
 
@@ -230,4 +287,5 @@
     </div>
 
 </body>
+
 </html>

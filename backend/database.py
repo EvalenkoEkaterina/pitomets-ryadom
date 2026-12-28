@@ -1,3 +1,7 @@
+# Copyright (c) 2026 HOLO (GitHub: @Holo-C0de, ORCID: 0009-0008-7071-6166).
+# All rights reserved.
+
+import json
 import logging
 import os
 
@@ -6,7 +10,6 @@ from dotenv import load_dotenv
 from pydantic import BaseModel, Field, field_validator
 
 from notifications.schema import CREATE_PUSH_SUBSCRIPTIONS_TABLE
-from schema import CREATE_PET_TABLES, IMPORT_PENDING_PUSH_CAMPAIGNS
 
 logger = logging.getLogger(__name__)
 load_dotenv()
@@ -14,11 +17,22 @@ pool = None
 DATABASE_URL = os.getenv("DATABASE_URL")
 
 
+async def init_connection(conn: asyncpg.Connection) -> None:
+    await conn.set_type_codec(
+        "jsonb",
+        encoder=json.dumps,
+        decoder=json.loads,
+        schema="pg_catalog",
+    )
+    await conn.set_type_codec(
+        "json",
+        encoder=json.dumps,
+        decoder=json.loads,
+        schema="pg_catalog",
+    )
+
+
 async def startup():
-    """
-    Открытие пула -> подготовка к работе с базой.
-    Поддержка Render Postgres и Supabase (direct + transaction pooler).
-    """
     global pool
     if not DATABASE_URL:
         logger.critical("КРИТИЧЕСКАЯ ОШИБКА: DATABASE_URL не задан!")
@@ -30,22 +44,19 @@ async def startup():
     if ssl_flag in ("1", "true", "yes", "require"):
         pool_kwargs["ssl"] = True
 
-    # Supabase transaction pooler (порт 6543) не поддерживает prepared statements.
     pooler_flag = os.getenv("DATABASE_USE_POOLER", "").strip().lower()
     if pooler_flag in ("1", "true", "yes"):
         pool_kwargs["statement_cache_size"] = 0
 
     try:
-        pool = await asyncpg.create_pool(DATABASE_URL, **pool_kwargs)
-        async with pool.acquire() as connection, connection.transaction():
-            await connection.execute("SELECT pg_advisory_xact_lock(573267431)")
-            await connection.execute(CREATE_PET_TABLES)
-            await connection.execute(CREATE_PUSH_SUBSCRIPTIONS_TABLE)
-            await connection.execute(IMPORT_PENDING_PUSH_CAMPAIGNS)
-    except Exception:
-        if pool is not None:
-            await pool.close()
-            pool = None
+        pool = await asyncpg.create_pool(DATABASE_URL, init=init_connection, **pool_kwargs)
+        logger.info("Пул соединений с БД открыт")
+
+        async with pool.acquire() as conn:
+            await conn.execute(CREATE_PUSH_SUBSCRIPTIONS_TABLE)
+
+    except Exception as e:
+        logger.critical(f"Не удалось открыть пул соединений: {e}")
         raise
 
 
@@ -66,16 +77,25 @@ class UserAuth(BaseModel):
         return v.strip().lower()
 
 
+class UserLocationPoint(BaseModel):
+    latitude: float
+    longitude: float
+
+
+class UserLocationsUpdate(BaseModel):
+    locations: list[UserLocationPoint] = Field(default_factory=list, max_length=6)
+
+
 class FurUpdate(BaseModel):
     name: str | None = Field(default=None, max_length=100)
     species: str | None = Field(default=None, min_length=2, max_length=50)
     breed: str | None = Field(default=None, max_length=100)
-    street: str | None = Field(default=None, min_length=2, max_length=100)
+    street: str | None = Field(default=None, max_length=100)
     latitude: float | None = None
     longitude: float | None = None
-    comment: str | None = Field(default=None, min_length=1, max_length=2000)
-    contact_email: str | None = Field(default=None, min_length=3, max_length=100)
-    contact_phone: str | None = Field(default=None, min_length=3, max_length=100)
+    comment: str | None = Field(default=None, max_length=2000)
+    contact_email: str | None = Field(default=None, max_length=100)
+    contact_phone: str | None = Field(default=None, max_length=100)
 
     @field_validator("species")
     @classmethod
