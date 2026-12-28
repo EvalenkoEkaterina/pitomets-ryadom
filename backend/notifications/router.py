@@ -4,7 +4,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import jwt
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -21,11 +20,6 @@ class SubscriptionKeys(BaseModel):
     auth: str = Field(min_length=1)
 
 
-class LocationPoint(BaseModel):
-    latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
-    longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
-
-
 class Subscription(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -35,7 +29,6 @@ class Subscription(BaseModel):
     keys: SubscriptionKeys
     latitude: float | None = Field(default=None, ge=-90, le=90, allow_inf_nan=False)
     longitude: float | None = Field(default=None, ge=-180, le=180, allow_inf_nan=False)
-    locations: list[LocationPoint] | None = Field(default=None, max_length=6)
 
     @field_validator("endpoint")
     @classmethod
@@ -57,23 +50,6 @@ class Subscription(BaseModel):
 
 class UnsubscribeRequest(BaseModel):
     endpoint: str = Field(min_length=1)
-
-
-class ExpoTokenRequest(BaseModel):
-    token: str = Field(min_length=10, max_length=200)
-    latitude: float | None = Field(default=None, ge=-90, le=90, allow_inf_nan=False)
-    longitude: float | None = Field(default=None, ge=-180, le=180, allow_inf_nan=False)
-    locations: list[LocationPoint] | None = Field(default=None, max_length=6)
-
-    @model_validator(mode="after")
-    def check_point(self):
-        if (self.latitude is None) != (self.longitude is None):
-            raise ValueError("Передайте обе координаты")
-        return self
-
-
-class ExpoTokenRemoveRequest(BaseModel):
-    token: str = Field(min_length=10, max_length=200)
 
 
 class LocationRequest(UnsubscribeRequest):
@@ -134,53 +110,7 @@ async def subscribe(subscription: Subscription, request: Request):
         subscription.latitude,
         subscription.longitude,
     )
-    if subscription.locations is not None:
-        await repository.save_subscription_locations(
-            subscription.endpoint,
-            [(point.latitude, point.longitude) for point in subscription.locations],
-        )
     return {"message": "Subscription saved"}
-
-
-def _optional_user_id(request: Request) -> int | None:
-    auth = request.headers.get("authorization", "")
-    if not auth.lower().startswith("bearer "):
-        return None
-    token = auth.split(" ", 1)[1].strip()
-    secret = os.getenv("SECRET_KEY")
-    if not token or not secret:
-        return None
-    try:
-        payload = jwt.decode(token, secret, algorithms=["HS256"])
-        sub = str(payload.get("sub"))
-        if sub.startswith("user:"):
-            return int(sub.split(":", 1)[1])
-    except (jwt.PyJWTError, ValueError):
-        return None
-    return None
-
-
-@router.post("/api/push/expo-tokens", status_code=201)
-async def register_expo_token(request_body: ExpoTokenRequest, request: Request):
-    await repository.save_expo_token(
-        request_body.token,
-        request_body.latitude,
-        request_body.longitude,
-        request.headers.get("user-agent"),
-        _optional_user_id(request),
-    )
-    if request_body.locations is not None:
-        await repository.save_expo_token_locations(
-            request_body.token,
-            [(point.latitude, point.longitude) for point in request_body.locations],
-        )
-    return {"message": "Expo token saved"}
-
-
-@router.post("/api/push/expo-tokens/remove")
-async def remove_expo_token(request_body: ExpoTokenRemoveRequest):
-    removed = await repository.unsubscribe_expo_token(request_body.token)
-    return {"message": "Expo token removed", "removed": removed}
 
 
 @router.post("/api/push/subscriptions/state")
@@ -193,18 +123,6 @@ async def update_location(location: LocationRequest):
     if not await repository.update_location(location.endpoint, location.latitude, location.longitude):
         raise HTTPException(status_code=404, detail="Active subscription not found")
     return {"message": "Location saved"}
-
-
-@router.delete("/api/push/subscriptions/locations")
-async def clear_subscription_locations(subscription: UnsubscribeRequest):
-    removed = await repository.delete_subscription_locations(subscription.endpoint)
-    return {"message": "Locations cleared", "removed": removed}
-
-
-@router.delete("/api/push/subscriptions/locations")
-async def clear_subscription_locations(subscription: UnsubscribeRequest):
-    removed = await repository.delete_subscription_locations(subscription.endpoint)
-    return {"message": "Locations cleared", "removed": removed}
 
 
 @router.delete("/api/push/subscriptions")
