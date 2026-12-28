@@ -1,3 +1,6 @@
+# Copyright (c) 2026 HOLO (GitHub: @Holo-C0de, ORCID: 0009-0008-7071-6166).
+# All rights reserved.
+
 import asyncio
 import hashlib
 import hmac
