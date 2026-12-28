@@ -5,6 +5,7 @@ import asyncio
 import io
 import logging
 import os
+from datetime import datetime, timezone
 
 import httpx
 import torch
@@ -72,7 +73,7 @@ def _strip_photo_prefix(label: str) -> str:
     'this is a photo of a photo of ...'."""
     prefix = "a photo of "
     if label.lower().startswith(prefix):
-        return label[len(prefix) :]
+        return label[len(prefix):]
     return label
 
 
@@ -126,11 +127,10 @@ def encode_texts(labels: list[str]) -> torch.Tensor:
     texts = [TEXT_TEMPLATE.format(_strip_photo_prefix(lbl)).lower() for lbl in labels]
     chunks: list[torch.Tensor] = []
     for i in range(0, len(texts), TEXT_BATCH_SIZE):
-        chunks.append(_encode_text_batch(texts[i : i + TEXT_BATCH_SIZE]))
+        chunks.append(_encode_text_batch(texts[i:i + TEXT_BATCH_SIZE]))
     return torch.cat(chunks, dim=0)
 
 
-# --- Предвычисление текстовых эмбеддингов ОДИН РАЗ при старте ---
 logger.info("Предвычисление текстовых эмбеддингов SigLIP 2...")
 BASE_LABELS_LIST = list(BASE_CLASSES.keys())
 BASE_TEXT_FEATURES = encode_texts(BASE_LABELS_LIST)
@@ -150,7 +150,6 @@ logger.info(
 )
 
 
-# --- Словарь синонимов/вложенности: пользовательский ввод (ключ) -> допустимые виды ---
 SPECIES_SYNONYMS = {
     "попугай": {"bird", "птица"},
     "корелла": {"bird", "птица"},
@@ -179,11 +178,10 @@ SPECIES_SYNONYMS = {
     "лиса": {"fox", "лиса"},
 }
 
-# Пороги уверенности SigLIP 2 — СЫРЫЕ значения из диапазона [0.0, 1.0].
-BASE_MIN_SCORE = 0.003  # 0.3% — минимальный порог 1-го этапа
-DETAIL_MIN_SCORE = 0.01  # 1%  — минимальный порог 2-го этапа
-TOP3_MIN_SCORE = 0.01  # 1%  — минимальная уверенность кандидата из топ-3
-BREED_MISMATCH_CONFIDENCE = 0.15  # 15% — уверенность топ-1 для спора о породе
+BASE_MIN_SCORE = 0.003
+DETAIL_MIN_SCORE = 0.01
+TOP3_MIN_SCORE = 0.01
+BREED_MISMATCH_CONFIDENCE = 0.15
 
 BREED_PLACEHOLDERS = {
     "string",
@@ -196,6 +194,9 @@ BREED_PLACEHOLDERS = {
     "unknown",
     "n/a",
 }
+
+MAX_DOWNLOAD_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_SIZE = (1024, 1024)
 
 
 def _norm(value: str | None) -> str:
@@ -260,7 +261,7 @@ def _user_species_matches(
                 a_norm = _norm(a)
                 if a_norm and (a_norm in ai_norm or ai_norm in a_norm):
                     return True
-    return True
+    return False
 
 
 def _breed_matches(user_breed: str, ai_breed: str | None) -> bool:
@@ -307,9 +308,10 @@ def analyze_image_cascade(
     image_bytes: bytes, user_breed: str = ""
 ) -> tuple[str, str, str | None, str | None, str | None, str]:
     """Возвращает (verdict, status, reason, ai_species_ru, ai_breed_ru, category)."""
-    image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    image = Image.open(io.BytesIO(image_bytes))
+    image.thumbnail(MAX_IMAGE_SIZE)
+    image = image.convert("RGB")
 
-    # --- ОДИН прогон картинки через модель на всю проверку ---
     image_features = _image_features_from_pil(image)
 
     def _log_top(results, stage: str, labels_map: dict):
@@ -319,7 +321,6 @@ def analyze_image_cascade(
         )
         logger.info(f"{stage}: топ-3 -> {top3}")
 
-    # --- ЭТАП 1: Роутер (определяет вид) ---
     base_probs = _probs_for(image_features, BASE_TEXT_FEATURES)
     base_results = _ranked_results(BASE_LABELS_LIST, base_probs)
     _log_top(base_results, "Этап 1 (роутер)", BASE_CLASSES)
@@ -327,10 +328,8 @@ def analyze_image_cascade(
     top_base = base_results[0]
     category = BASE_CLASSES[top_base["label"]]
     top_base_score_raw = top_base["score"]
-    base_score = round(top_base_score_raw * 100)  # только для отображения
+    base_score = round(top_base_score_raw * 100)
 
-    # Отклоняет только если top-1 — "other" ИЛИ уверенность ниже 0.3%.
-    # Если на 1-м месте животное и score >= BASE_MIN_SCORE — пропускает на 2-й этап.
     if category == "other" or top_base_score_raw < BASE_MIN_SCORE:
         return (
             f"other (не животное, {base_score}%)",
@@ -343,7 +342,6 @@ def analyze_image_cascade(
 
     ru_species = RU_SPECIES.get(category, category)
 
-    # --- КОШКИ:
     if category == "cat":
         labels_dict = DETAIL_LABELS.get(category, {})
         ai_breed_ru = None
@@ -356,6 +354,15 @@ def analyze_image_cascade(
             ai_breed_ru = labels_dict[top_detail["label"]]
             if top_detail["score"] < DETAIL_MIN_SCORE:
                 ai_breed_ru = None
+        if ai_breed_ru and ai_breed_ru in WILD_LABELS:
+            return (
+                f"cat: {ai_breed_ru}",
+                "pending",
+                "Возможно, на фото дикое животное",
+                ru_species,
+                ai_breed_ru,
+                category,
+            )
         return (
             f"cat ({base_score}%)",
             "approved",
@@ -365,7 +372,6 @@ def analyze_image_cascade(
             category,
         )
 
-    # --- ЭТАП 2: Детализация (остальные виды) ---
     if category not in DETAIL_TEXT_FEATURES:
         return (
             f"{category} ({base_score}%)",
@@ -397,7 +403,6 @@ def analyze_image_cascade(
             category,
         )
 
-    # Защита от диких/не домашних животных.
     if ru_name in WILD_LABELS:
         return (
             f"{category}: {ru_name} ({detail_score}%)",
@@ -408,7 +413,6 @@ def analyze_image_cascade(
             category,
         )
 
-    # --- Проверка совпадения по топ-3 породам (когда пользователь указал породу) ---
     if not _is_placeholder_breed(user_breed):
         top3_breeds = [
             labels_dict[r["label"]]
@@ -418,7 +422,6 @@ def analyze_image_cascade(
         if any(_breed_matches(user_breed, b) for b in top3_breeds):
             pass
         elif top_detail_score_raw > BREED_MISMATCH_CONFIDENCE:
-            # Совпадения в топ-3 нет, но модель уверена в топ-1 — на ручную проверку.
             return (
                 f"{category}: {ru_name} ({detail_score}%)",
                 "pending",
@@ -441,17 +444,67 @@ def analyze_image_cascade(
     )
 
 
-async def process_pet(client: httpx.AsyncClient, pet: dict):
-    pet_id = pet["id"]
+async def download_photo(client: httpx.AsyncClient, pet: dict) -> bytes:
     photo_url = pet["photo_url"]
+    logger.info(f"Заявка #{pet['id']}: скачиваю фото {photo_url}")
+    img_resp = await client.get(photo_url, timeout=20.0)
+    img_resp.raise_for_status()
+    content_length = img_resp.headers.get("Content-Length")
+    if content_length and int(content_length) > MAX_DOWNLOAD_BYTES:
+        raise ValueError(f"Фото превышает лимит {MAX_DOWNLOAD_BYTES} байт")
+    if len(img_resp.content) > MAX_DOWNLOAD_BYTES:
+        raise ValueError(f"Фото превышает лимит {MAX_DOWNLOAD_BYTES} байт")
+    return img_resp.content
+
+
+async def handle_pet_error(client: httpx.AsyncClient, pet_id: int, error: Exception):
+    logger.error(f"Ошибка при проверке заявки #{pet_id}: {error}")
+    try:
+        await client.patch(
+            f"{SUPABASE_URL}/rest/v1/lost_pets",
+            headers=SUPABASE_HEADERS,
+            params={
+                "id": f"eq.{pet_id}",
+                "moderation_status": "eq.pending",
+                "holo_llm_check": "is.null",
+            },
+            json={"holo_llm_check": f"error: {type(error).__name__}: {error}"[:1000]},
+            timeout=15.0,
+        )
+    except Exception as db_err:
+        logger.error(f"Не удалось записать ошибку для заявки #{pet_id}: {db_err}")
+
+
+async def start_push_campaign(client: httpx.AsyncClient, pet: dict, published_at: str):
+    latitude = pet.get("latitude")
+    longitude = pet.get("longitude")
+    if latitude is None or longitude is None:
+        return
+    try:
+        resp = await client.post(
+            f"{SUPABASE_URL}/rest/v1/push_campaigns",
+            headers={**SUPABASE_HEADERS, "Prefer": "return=minimal,resolution=ignore-duplicates"},
+            json={
+                "pet_id": pet["id"],
+                "latitude": latitude,
+                "longitude": longitude,
+                "published_at": published_at,
+            },
+            timeout=15.0,
+        )
+        resp.raise_for_status()
+        logger.info(f"Заявка #{pet['id']}: push-кампания создана")
+    except Exception as e:
+        logger.error(f"Заявка #{pet['id']}: не удалось создать push-кампанию: {e}")
+
+
+async def process_pet(client: httpx.AsyncClient, pet: dict, image_bytes: bytes):
+    pet_id = pet["id"]
     user_species = (pet.get("species") or "").strip()
     user_breed = (pet.get("breed") or "").strip()
-    logger.info(f"Обработка заявки #{pet_id}: скачиваю фото {photo_url}")
+    logger.info(f"Обработка заявки #{pet_id}")
 
     try:
-        img_resp = await client.get(photo_url, timeout=20.0)
-        img_resp.raise_for_status()
-
         (
             verdict,
             new_status,
@@ -459,7 +512,7 @@ async def process_pet(client: httpx.AsyncClient, pet: dict):
             ai_species,
             ai_breed,
             category,
-        ) = await asyncio.to_thread(analyze_image_cascade, img_resp.content, user_breed)
+        ) = await asyncio.to_thread(analyze_image_cascade, image_bytes, user_breed)
 
         conflict_reason = None
         if new_status == "approved":
@@ -482,6 +535,10 @@ async def process_pet(client: httpx.AsyncClient, pet: dict):
             "moderation_status": new_status,
             "moderation_reason": reject_reason,
         }
+        published_at = None
+        if new_status == "approved":
+            published_at = datetime.now(timezone.utc).isoformat()
+            payload["published_at"] = published_at
         if _is_placeholder_breed(user_species) and ai_species:
             payload["species"] = ai_species
         if _is_placeholder_breed(user_breed) and ai_breed:
@@ -489,30 +546,21 @@ async def process_pet(client: httpx.AsyncClient, pet: dict):
 
         resp = await client.patch(
             f"{SUPABASE_URL}/rest/v1/lost_pets",
-            headers=SUPABASE_HEADERS,
+            headers={**SUPABASE_HEADERS, "Prefer": "return=representation"},
             params={"id": f"eq.{pet_id}", "moderation_status": "eq.pending"},
             json=payload,
             timeout=15.0,
         )
         resp.raise_for_status()
+        if not resp.json():
+            logger.info(f"Заявка #{pet_id} уже обработана вручную, обновление пропущено")
+            return
         logger.info(f"Заявка #{pet_id} завершена -> [{new_status}] {verdict}")
+        if published_at:
+            await start_push_campaign(client, pet, published_at)
 
     except Exception as e:
-        logger.error(f"Ошибка при проверке заявки #{pet_id}: {e}")
-        try:
-            await client.patch(
-                f"{SUPABASE_URL}/rest/v1/lost_pets",
-                headers=SUPABASE_HEADERS,
-                params={
-                    "id": f"eq.{pet_id}",
-                    "moderation_status": "eq.pending",
-                    "holo_llm_check": "is.null",
-                },
-                json={"holo_llm_check": f"error: {type(e).__name__}: {e}"[:1000]},
-                timeout=15.0,
-            )
-        except Exception as db_err:
-            logger.error(f"Не удалось записать ошибку для заявки #{pet_id}: {db_err}")
+        await handle_pet_error(client, pet_id, e)
 
 
 async def main_loop():
@@ -525,7 +573,7 @@ async def main_loop():
                     f"{SUPABASE_URL}/rest/v1/lost_pets",
                     headers=SUPABASE_HEADERS,
                     params={
-                        "select": "id,photo_url,species,breed",
+                        "select": "id,photo_url,species,breed,latitude,longitude",
                         "moderation_status": "eq.pending",
                         "photo_url": "not.is.null",
                         "holo_llm_check": "is.null",
@@ -537,8 +585,15 @@ async def main_loop():
                 resp.raise_for_status()
                 pending_pets = resp.json()
 
-                for pet in pending_pets:
-                    await process_pet(client, pet)
+                results = await asyncio.gather(
+                    *(download_photo(client, pet) for pet in pending_pets),
+                    return_exceptions=True,
+                )
+                for pet, result in zip(pending_pets, results):
+                    if isinstance(result, Exception):
+                        await handle_pet_error(client, pet["id"], result)
+                    else:
+                        await process_pet(client, pet, result)
 
             except Exception as loop_err:
                 logger.error(
